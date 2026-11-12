@@ -73,3 +73,7 @@ ENABLE_CAROUSEL: bool = os.getenv("ENABLE_CAROUSEL", "false").lower() in ("true"
 # Integracao com VideoFlow
 VIDEOFLOW_URL: str = os.getenv('VIDEOFLOW_URL', 'http://localhost:8000').rstrip('/')
 VIDEOFLOW_API_TOKEN: str = os.getenv('VIDEOFLOW_API_TOKEN', '').strip()
+
+# Moderação e LGPD (comentários)
+COMMENT_RETENTION_DAYS: int = int(os.getenv("COMMENT_RETENTION_DAYS", "180"))
+COMMENT_CRISIS_AUTO_REPLY: bool = os.getenv("COMMENT_CRISIS_AUTO_REPLY", "false").lower() in ("true", "1", "yes")

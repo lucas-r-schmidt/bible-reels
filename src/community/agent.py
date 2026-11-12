@@ -7,7 +7,7 @@ import argparse
 import random
 import time
 
-from config.settings import DB_PATH
+from config.settings import COMMENT_RETENTION_DAYS, DB_PATH
 from src.community.comment_ai import analyze_and_generate_reply
 from src.community.youtube_client import YouTubeClient
 from src.processor.db_manager import DBManager
@@ -50,10 +50,12 @@ def run_interaction_cycle(limit_per_run: int = 15) -> int:
             ai_res = analyze_and_generate_reply(author, text)
             sentiment = ai_res.get("sentiment", "general")
             should_reply = ai_res.get("should_reply", True)
+            needs_human = bool(ai_res.get("needs_human", False))
             reply_text = ai_res.get("reply_text", "")
 
             if not should_reply:
-                log.info(f"Comentário #{c_id} classificado como {sentiment}. Ignorando resposta.")
+                target_status = "needs_human" if needs_human else "ignored"
+                log.info(f"Comentário #{c_id} classificado como {sentiment} ({target_status}). Sem resposta automática.")
                 db.log_comment_interaction(
                     platform="youtube",
                     channel_id=client.channel_id,
@@ -63,7 +65,7 @@ def run_interaction_cycle(limit_per_run: int = 15) -> int:
                     comment_text=text,
                     sentiment=sentiment,
                     reply_text="",
-                    status="ignored"
+                    status=target_status
                 )
                 continue
 
@@ -71,6 +73,7 @@ def run_interaction_cycle(limit_per_run: int = 15) -> int:
             res = client.reply_to_comment(c_id, reply_text)
             if res:
                 reply_id = res.get("id", "")
+                final_status = "needs_human" if needs_human else "replied"
                 db.log_comment_interaction(
                     platform="youtube",
                     channel_id=client.channel_id,
@@ -81,10 +84,10 @@ def run_interaction_cycle(limit_per_run: int = 15) -> int:
                     sentiment=sentiment,
                     reply_text=reply_text,
                     reply_id=reply_id,
-                    status="replied"
+                    status=final_status
                 )
                 replied_count += 1
-                log.info(f"✅ Resposta enviada para {author}: '{reply_text}'")
+                log.info(f"Resposta enviada para {author}: '{reply_text}'")
 
                 # Intervalo humanizado entre respostas para segurança anti-spam
                 delay = random.uniform(8, 16)
@@ -103,6 +106,9 @@ def run_interaction_cycle(limit_per_run: int = 15) -> int:
                     status="failed"
                 )
 
+        purged = db.purge_old_comments(days=COMMENT_RETENTION_DAYS)
+        if purged:
+            log.info(f"Retenção LGPD aplicada: {purged} comentário(s) antigos anonimizados.")
         log.info(f"Ciclo finalizado. Total de respostas enviadas: {replied_count}")
         return replied_count
     finally:
