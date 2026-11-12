@@ -1,25 +1,62 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
-    <title>Privacy Policy - Bible Reels Studio</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Política de Privacidade — Bible Reels</title>
     <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.6; max-width: 800px; margin: 40px auto; padding: 0 20px; color: #333; }
-        h1 { color: #111; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.65; max-width: 860px; margin: 40px auto; padding: 0 20px; color: #222; }
+        h1, h2 { color: #111; }
+        h2 { margin-top: 26px; border-bottom: 1px solid #eee; padding-bottom: 4px; }
+        .meta { color: #555; font-size: 0.95em; }
+        ul { padding-left: 20px; }
     </style>
 </head>
 <body>
-    <h1>Privacy Policy</h1>
-    <p>Last updated: September 2026</p>
-    <h2>1. Information We Collect</h2>
-    <p>Bible Reels Studio accesses social media accounts solely via official OAuth 2.0 authorization granted by the user. We store access tokens locally to allow publishing requested media.</p>
-    <h2>2. How We Use Information</h2>
-    <p>We use account permissions solely to upload and publish videos and captions explicitly requested by the creator.</p>
-    <h2>3. Data Sharing</h2>
-    <p>We do not sell, rent, or trade your personal data or user credentials to third parties.</p>
-    <h2>4. Token Revocation</h2>
-    <p>You can revoke access tokens at any time through your TikTok account settings or by deleting local session data.</p>
-    <h2>5. Contact</h2>
-    <p>For questions regarding your privacy, please contact the administrator.</p>
+    <h1>Política de Privacidade — Bible Reels</h1>
+    <p class="meta">Última atualização: novembro de 2026 · Controlador: <strong>Lucas Ricardo Schmidt</strong> · Contato e Encarregado (DPO): <a href="mailto:lucas.r.schmidt@gmail.com">lucas.r.schmidt@gmail.com</a></p>
+
+    <p>Esta Política de Privacidade descreve como o projeto <strong>Bible Reels</strong> trata dados pessoais em conformidade com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018 — LGPD).</p>
+
+    <h2>1. Dados Pessoais Tratados</h2>
+    <ul>
+        <li><strong>Comentários e interações públicas:</strong> nome de exibição e texto de comentários deixados em vídeos publicados no YouTube ou redes conectadas, para fins de moderação, prevenção contra spam e resposta automatizada. Comentários de teor religioso podem revelar convicção religiosa (dado pessoal sensível, art. 5º, II, LGPD).</li>
+        <li><strong>Autenticação do painel administrativo:</strong> endereço de e-mail, hash de senha (PBKDF2-SHA256), token de sessão, endereço IP e user-agent para segurança e controle de acesso.</li>
+        <li><strong>Tokens de integração OAuth:</strong> credenciais de autorização fornecidas pelo titular/administrador para publicação agendada nas plataformas (TikTok, YouTube, Instagram).</li>
+    </ul>
+
+    <h2>2. Finalidades e Bases Legais (LGPD)</h2>
+    <ul>
+        <li><strong>Publicação e agendamento de conteúdo autorizado:</strong> execução do serviço solicitado e consentimento (art. 7º, I e V).</li>
+        <li><strong>Moderação de comentários e segurança contra spam/crises:</strong> legítimo interesse e proteção da incolumidade (art. 7º, IX; art. 11, II). Comentários com sinais de crise emocional ou temas médicos/jurídicos são bloqueados da resposta automática e marcados para revisão humana.</li>
+        <li><strong>Segurança do painel web:</strong> cumprimento de obrigação legal de segurança da informação e legítimo interesse (art. 7º, II e IX; art. 46).</li>
+    </ul>
+
+    <h2>3. Operadores e Transferência Internacional de Dados</h2>
+    <p>Para geração de mídia, tradução/formatação por Inteligência Artificial, narração e publicação multiplataforma, dados estritamente necessários podem ser processados pelos seguintes operadores (incluindo servidores fora do Brasil, mediante cláusulas e políticas próprias de cada provedor):</p>
+    <ul>
+        <li><strong>Google (Gemini API / YouTube Data API):</strong> análise e resposta a comentários, formatação de legendas e publicação no YouTube.</li>
+        <li><strong>Groq:</strong> processamento de fallback para formatação textual de postagens públicas.</li>
+        <li><strong>Cloudflare Workers AI / Hugging Face:</strong> geração de imagens de fundo a partir de descrições temáticas (sem dados pessoais).</li>
+        <li><strong>Microsoft (Edge-TTS):</strong> síntese de voz para narração de textos públicos.</li>
+        <li><strong>Buffer / Postproxy:</strong> agendamento e envio de publicações às redes conectadas.</li>
+    </ul>
+    <p>Não vendemos nem compartilhamos dados pessoais com corretores de dados ou anunciantes terceiros.</p>
+
+    <h2>4. Transparência sobre Inteligência Artificial</h2>
+    <p>Parte dos roteiros, imagens de fundo, narrações em áudio e respostas a comentários utiliza sistemas de Inteligência Artificial. Respostas automatizadas identificam sua natureza automática e nunca pretendem substituir atendimento pastoral presencial, médico, psicológico ou jurídico.</p>
+
+    <h2>5. Prazo de Retenção e Segurança</h2>
+    <ul>
+        <li><strong>Comentários armazenados:</strong> nome do autor e texto do comentário são anonimizados automaticamente após <strong>180 dias</strong>, mantendo apenas registros técnicos não identificáveis para evitar duplicidade de respostas.</li>
+        <li><strong>Sessões administrativas:</strong> expiram automaticamente entre 1 e 30 dias.</li>
+        <li><strong>Medidas técnicas:</strong> senhas armazenadas com PBKDF2-SHA256 (310.000 iterações), tokens de sessão com hash SHA-256 e credenciais isoladas em variáveis de ambiente fora do controle de versão.</li>
+    </ul>
+
+    <h2>6. Direitos do Titular (Art. 18 da LGPD)</h2>
+    <p>Você pode solicitar a qualquer momento: confirmação da existência de tratamento, acesso aos dados, correção, anonimização, bloqueio ou eliminação de dados desnecessários, informação sobre compartilhamento e revogação de consentimento (incluindo revogação OAuth diretamente nas configurações do TikTok, Google ou Meta).</p>
+
+    <h2>7. Canal de Atendimento e Encarregado (DPO)</h2>
+    <p>Para exercer seus direitos ou tirar dúvidas sobre privacidade, entre em contato com o controlador/encarregado <strong>Lucas Ricardo Schmidt</strong> pelo e-mail: <a href="mailto:lucas.r.schmidt@gmail.com">lucas.r.schmidt@gmail.com</a>.</p>
 </body>
 </html>
