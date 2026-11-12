@@ -1,0 +1,15 @@
+{
+  "_schema": {
+    "description": "Registro obrigatório de licenças de áudio para uso comercial. Faixas fora deste arquivo ou com commercial_use != true são ignoradas automaticamente.",
+    "required_fields": [
+      "filename",
+      "title",
+      "author",
+      "source_url",
+      "license",
+      "commercial_use",
+      "verified_at"
+    ]
+  },
+  "tracks": []
+}

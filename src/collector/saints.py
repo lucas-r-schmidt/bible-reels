@@ -670,7 +670,7 @@ def fetch_saint_image_from_wikimedia(saint_name: str, target_date: date | None =
     d = target_date or date.today()
     date_key = f"{d.month:02d}-{d.day:02d}"
 
-    headers = {"User-Agent": "BibleReelsBot/1.0 (contact@biblereels.local)"}
+    headers = {"User-Agent": "BibleReelsBot/1.0 (lucas.r.schmidt@gmail.com)"}
     api_url = "https://pt.wikipedia.org/w/api.php"
 
     image_url = None
@@ -769,7 +769,7 @@ def fetch_saint_images_from_wikimedia(saint_name: str, max_count: int = 5, targe
     clean_name = saint_name.split("(")[0].strip()
     slug = re.sub(r"[^a-z0-9]+", "_", clean_name.lower()).strip("_")
     without_prefix = re.sub(r"^(São|Santo|Santa|Beato|Beata)\s+", "", clean_name, flags=re.IGNORECASE).strip()
-    headers = {"User-Agent": "BibleReelsBot/1.0 (contact@biblereels.local)"}
+    headers = {"User-Agent": "BibleReelsBot/1.0 (lucas.r.schmidt@gmail.com)"}
 
     # Candidatos ordenados: prioriza títulos estritamente sacros para evitar cidades/municípios
     candidates_pt = [
@@ -783,23 +783,11 @@ def fetch_saint_images_from_wikimedia(saint_name: str, max_count: int = 5, targe
 
     image_urls: list[str] = []
 
-    # 0. Inclui imagem oficial do catálogo / Canção Nova se disponível
-    catalog = load_saints_catalog()
-    if target_date:
-        d_key = f"{target_date.month:02d}-{target_date.day:02d}"
-        cat_img = (catalog.get(d_key) or {}).get("image_url")
-        if cat_img and cat_img not in image_urls:
-            image_urls.append(cat_img)
-    if not image_urls:
-        for entry in catalog.values():
-            if entry.get("name", "").lower() == clean_name.lower() and entry.get("image_url"):
-                image_urls.append(entry["image_url"])
-                break
-
     forbidden_terms = (
         "logo", "flag", "icon", "map", "disambig", "symbol",
         "bandeira", "brasão", "brasao", "farm-fresh", "igreja.", "igreja_",
-        "paroquia", "paróquia", "fachada", "mapa", "location", "commons-logo"
+        "paroquia", "paróquia", "fachada", "mapa", "location", "commons-logo",
+        "cancaonova.com"
     )
 
     # 1. Busca em Wikipedia em Português
@@ -925,6 +913,7 @@ def fetch_saint_images_from_wikimedia(saint_name: str, max_count: int = 5, targe
                 log.warning(f"Erro ao buscar Wikipedia EN para '{cand}': {exc}")
 
     downloaded_paths: list[Path] = []
+    from src.collector.backgrounds import record_image_provenance
     for idx, u in enumerate(image_urls[:max_count], start=1):
         try:
             out_path = SAINTS_IMAGES_DIR / f"{slug}_{idx:02d}.jpg"
@@ -932,6 +921,14 @@ def fetch_saint_images_from_wikimedia(saint_name: str, max_count: int = 5, targe
             if r.ok:
                 img = Image.open(io.BytesIO(r.content)).convert("RGB")
                 img.save(out_path, format="JPEG", quality=92)
+                record_image_provenance(
+                    out_path,
+                    provider="wikimedia_wikipedia",
+                    source_url=u,
+                    author="Wikimedia / Wikipedia Commons",
+                    license_name="Wikimedia Commons (verificar atribuição se CC BY)",
+                    commercial_use=True,
+                )
                 if idx == 1:
                     primary_path = SAINTS_IMAGES_DIR / f"{slug}.jpg"
                     img.save(primary_path, format="JPEG", quality=92)
