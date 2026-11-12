@@ -26,6 +26,7 @@ from typing import Any
 import requests
 
 from config.settings import ROOT_DIR, OUTPUT_VIDEOS, OUTPUT_IMAGES
+from src.processor.ai_formatter import append_ai_disclosure
 from src.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -124,7 +125,7 @@ def _build_create_post(channel_id: str, service: str, text: str, media_urls: lis
         # Suporta múltiplos assets de imagem (Carrossel no Instagram)
         asset_str = ', '.join(['{ image: { url: %s } }' % json.dumps(u) for u in media_urls])
 
-    ai = "true" if os.getenv("BUFFER_AI_DISCLOSURE", "false").strip().lower() in ("1", "true", "yes") else "false"
+    ai = "true" if os.getenv("BUFFER_AI_DISCLOSURE", "true").strip().lower() in ("1", "true", "yes") else "false"
     metadata = ""
     if service == "tiktok" and is_video:
         metadata = "metadata: { tiktok: { isAiGenerated: %s } }" % ai
@@ -338,6 +339,7 @@ def publish_via_buffer(
         if isinstance(tags, list):
             tags = " ".join([f"#{t.lstrip('#')}" for t in tags])
         text = f"{post_data.get('formatted_text', '')}\n\n{tags}".strip()
+    text = append_ai_disclosure(text)
 
     # 1.1 Tenta enviar prioritariamente via Buffer Gateway (vídeos, imagens ou carrosséis multi-imagens)
     if os.getenv("BUFFER_GATEWAY_URL"):

@@ -77,3 +77,7 @@ VIDEOFLOW_API_TOKEN: str = os.getenv('VIDEOFLOW_API_TOKEN', '').strip()
 # Moderação e LGPD (comentários)
 COMMENT_RETENTION_DAYS: int = int(os.getenv("COMMENT_RETENTION_DAYS", "180"))
 COMMENT_CRISIS_AUTO_REPLY: bool = os.getenv("COMMENT_CRISIS_AUTO_REPLY", "false").lower() in ("true", "1", "yes")
+
+# Transparência de IA e provedor TTS
+AI_CONTENT_DISCLOSURE: bool = os.getenv("AI_CONTENT_DISCLOSURE", "true").lower() in ("true", "1", "yes")
+TTS_PROVIDER: str = os.getenv("TTS_PROVIDER", "edge_tts").strip().lower()

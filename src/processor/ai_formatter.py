@@ -11,6 +11,7 @@ import google.generativeai as genai
 import requests
 
 from config.settings import (
+    AI_CONTENT_DISCLOSURE,
     GEMINI_API_KEY,
     GEMINI_MODEL,
     CONTENT_LANGUAGE,
@@ -843,3 +844,15 @@ def append_source_attribution(
     if not lines_to_add:
         return base
     return f"{base}\n\n" + "\n".join(lines_to_add)
+
+
+def append_ai_disclosure(caption: str, enabled: bool | None = None) -> str:
+    """Adiciona aviso transparente de conteúdo gerado com auxílio de IA."""
+    should_add = AI_CONTENT_DISCLOSURE if enabled is None else enabled
+    base = (caption or "").strip()
+    if not should_add or not base:
+        return base
+    low = base.lower()
+    if any(marker in low for marker in ("auxílio de ia", "gerado por ia", "gerado com ia", "#ia")):
+        return base
+    return f"{base}\n\n🤖 Conteúdo gerado com auxílio de IA. #IA"

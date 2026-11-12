@@ -12,11 +12,13 @@ import re
 import subprocess
 import edge_tts
 
+from config.settings import TTS_PROVIDER
 from src.utils.logger import get_logger
 
 log = get_logger(__name__)
 
 DEFAULT_VOICE = "pt-BR-AntonioNeural"
+_warned_edge_tts = False
 
 
 def select_voice_profile(source: str = "", reference: str = "", text: str = "") -> tuple[str, str, str]:
@@ -187,8 +189,44 @@ def convert_biblical_references(text: str) -> str:
     return text
 
 
+def normalize_years_for_speech(text: str) -> str:
+    """
+    Normaliza menções e intervalos de anos para locução humana natural no TTS:
+    - '(1569 -1570)' ou '(1569 - 1570)' -> ', de 1569 a 1570,'
+    - 'entre (1569 -1570)' ou 'entre 1569 - 1570' -> 'entre 1569 e 1570'
+    - 'em (1569 -1570)' -> 'de 1569 a 1570'
+    - '(1570)' -> ' 1570 '
+    - '1569 -1570' ou '1569-1570' -> 'de 1569 a 1570'
+    - Elimina parênteses remanescentes para evitar 'abre parênteses' no Edge-TTS.
+    """
+    # 1. Caso com 'entre': entre (1569 -1570) ou entre 1569 - 1570 -> entre 1569 e 1570
+    text = re.sub(r"\bentre\s*\(?\s*(\d{3,4})\s*[-–—aA]\s*(\d{3,4})\s*\)?", r"entre \1 e \2", text, flags=re.IGNORECASE)
+
+    # 2. Caso com 'em': em (1569 -1570) ou em 1569 - 1570 -> de 1569 a 1570
+    text = re.sub(r"\bem\s*\(?\s*(\d{3,4})\s*[-–—aA]\s*(\d{3,4})\s*\)?", r"de \1 a \2", text, flags=re.IGNORECASE)
+
+    # 3. Anos em parênteses: (1569 -1570), (1569 - 1570), (1569-1570), (1569 a 1570)
+    text = re.sub(r"\(\s*(\d{3,4})\s*[-–—aA]\s*(\d{3,4})\s*\)", r", de \1 a \2,", text)
+
+    # 4. Anos isolados em parênteses: (1570) -> 1570
+    text = re.sub(r"\(\s*(\d{3,4})\s*\)", r" \1 ", text)
+
+    # 5. Intervalos soltos de anos
+    text = re.sub(r"(?<=\bde\s)(\d{3,4})\s*[-–—]\s*(\d{3,4})\b", r"\1 a \2", text, flags=re.IGNORECASE)
+    text = re.sub(r"(?<=\bdesde\s)(\d{3,4})\s*[-–—]\s*(\d{3,4})\b", r"\1 até \2", text, flags=re.IGNORECASE)
+    text = re.sub(r"(?<=\b)(\d{3,4})\s*[-–—]\s*(\d{3,4})\b", r"de \1 a \2", text)
+
+    # 6. Remove qualquer parênteses remanescente no texto falado
+    text = text.replace("(", ", ").replace(")", ", ")
+    text = re.sub(r"\s*,\s*", ", ", text)
+    text = re.sub(r"\s*,\s*,+", ", ", text)
+    text = re.sub(r"\s*,\s*\.", ".", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
 def clean_text_for_speech(raw_text: str) -> str:
-    """Limpa hashtags e converte referências bíblicas para uma leitura falada humana."""
+    """Limpa hashtags e converte referências bíblicas e anos para uma leitura falada humana."""
     # 1. Remove hashtags das redes sociais
     text = re.sub(r"#\S+", "", raw_text)
 
@@ -203,9 +241,8 @@ def clean_text_for_speech(raw_text: str) -> str:
     text = re.sub(r"(?<=\s)\d+\s*(?=[\"“«A-ZÀ-Ú])", "", text)
     text = re.sub(r"(?<=[:—–-])\s*\d+\s*(?=[\"“«A-ZÀ-Ú])", " ", text)
 
-    # 5. Converte intervalos de anos e números (ex: 1515 - 1582 -> 1515 a 1582)
-    text = re.sub(r"(?<=\b)(\d{3,4})\s*[-–—]\s*(\d{3,4})(?=\b)", r"\1 a \2", text)
-    text = re.sub(r"(?<=\d)\s+[-–—]\s+(?=\d)", " a ", text)
+    # 5. Converte intervalos e menções de anos (ex: 1569 -1570 -> de 1569 a 1570)
+    text = normalize_years_for_speech(text)
 
     # 6. Remove traços decorativos restantes
     text = text.replace("—", " ").replace("–", " ")
@@ -363,6 +400,13 @@ def _generate_narration_segment(
     pitch: str = "+0Hz"
 ) -> tuple[Path | None, list[tuple[float, float, str]]]:
     """Gera áudio e metadados de sincronia para um segmento via Edge-TTS com fallback para gTTS."""
+    global _warned_edge_tts
+    if TTS_PROVIDER == "edge_tts" and not _warned_edge_tts:
+        _warned_edge_tts = True
+        log.warning(
+            "TTS_PROVIDER=edge_tts usa endpoint não oficial da Microsoft; "
+            "para uso comercial/monetizado em escala, migre para Azure Speech ou Google Cloud TTS."
+        )
     # 1. Tenta Edge-TTS (Vozes Neurais com marcação de tempo)
     try:
         success, sentences = asyncio.run(_async_generate_speech(text, output_path, voice, rate=rate, pitch=pitch))
@@ -589,13 +633,80 @@ def build_verse_narration_text(
     return full
 
 
+def _strip_reference_suffix(text: str) -> str:
+    """Remove o sufixo '\\n\\n— Ref' anexado ao texto formatado do Evangelho."""
+    return re.split(r"\n\s*—\s", text.strip(), maxsplit=1)[0].strip()
+
+
+def _split_sentences(text: str) -> list[str]:
+    return [s.strip() for s in re.split(r"(?<=[.?!…])\s+", text.strip()) if s.strip()]
+
+
+def _word_count(text: str) -> int:
+    return len(text.split())
+
+
+def _trim_to_words(text: str, max_words: int) -> tuple[str, bool]:
+    """Corta em fim de frase respeitando max_words. Retorna (texto, foi_cortado)."""
+    if _word_count(text) <= max_words:
+        return text, False
+    out: list[str] = []
+    total = 0
+    for sentence in _split_sentences(text):
+        w = _word_count(sentence)
+        if out and total + w > max_words:
+            break
+        out.append(sentence)
+        total += w
+    return " ".join(out), True
+
+
+def split_gospel_text(text: str, max_parts: int = 2) -> list[str]:
+    """
+    Divide o Evangelho integral em partes que cabem em um vídeo (<= 170s).
+
+    - Cabe em um vídeo (com ou sem reflexão): retorna [texto].
+    - Maior: divide em fim de frase na metade (equilibrado), até `max_parts`.
+    O texto retornado já está sem o sufixo '— Referência'.
+    """
+    from src.media_gen.duration_policy import gospel_body_word_budget
+
+    body = _strip_reference_suffix(text)
+    sentences = _split_sentences(body)
+    if not sentences or _word_count(body) <= gospel_body_word_budget(with_reflection=False):
+        return [body]
+
+    parts_n = max(2, min(max_parts, 2))
+    total_words = _word_count(body)
+    target = total_words / parts_n
+    parts: list[str] = []
+    current: list[str] = []
+    acc = 0
+    for idx, sentence in enumerate(sentences):
+        remaining_sentences = len(sentences) - idx
+        remaining_parts = parts_n - len(parts)
+        w = _word_count(sentence)
+        # Fecha a parte atual quando passar da meta, preservando ao menos 1 frase para as demais
+        if current and len(parts) < parts_n - 1 and acc + w / 2 > target and remaining_sentences >= remaining_parts - 1:
+            parts.append(" ".join(current))
+            current, acc = [], 0
+        current.append(sentence)
+        acc += w
+    if current:
+        parts.append(" ".join(current))
+    return parts
+
+
 def build_gospel_narration_text(
     reference: str,
     text: str,
     homily_reflection: str = "",
     celebration: str = "",
     key_passage: str = "",
-    concise: bool = True
+    concise: bool = True,
+    part: int | None = None,
+    total_parts: int | None = None,
+    part_text: str | None = None,
 ) -> str:
     """
     Constrói o texto da narração solene para o Evangelho do Dia:
@@ -634,8 +745,16 @@ def build_gospel_narration_text(
         proclamation_header = f"Evangelho do Dia. Proclamação do Evangelho de Jesus Cristo segundo {evangelist}."
 
     # 2. Define o corpo bíblico proclamado (conciso para Reels/Shorts ou integral)
-    full_body = clean_text_for_speech(text)
+    from src.media_gen.duration_policy import gospel_body_word_budget
+
+    total_n = total_parts or 1
+    part_n = part or 1
+    is_multi = total_n > 1
+    truncated = False
+    include_reflection = bool(homily_reflection and homily_reflection.strip())
+
     if concise:
+        full_body = clean_text_for_speech(text)
         if key_passage and key_passage.strip():
             body_to_narrate = clean_text_for_speech(key_passage)
         else:
@@ -650,23 +769,47 @@ def build_gospel_narration_text(
                     break
             body_to_narrate = " ".join(candidate_parts) if candidate_parts else full_body[:320]
     else:
-        body_to_narrate = full_body
+        # Leitura integral (ou a fatia da parte): sem sufixo '— Referência'
+        raw_body = part_text if part_text is not None else _strip_reference_suffix(text)
+        body_to_narrate = clean_text_for_speech(raw_body)
+        # Reflexão só entra se sobrar tempo (vídeo < 150s)
+        if _word_count(body_to_narrate) > gospel_body_word_budget(with_reflection=True):
+            include_reflection = False
+        # Proteção final: nunca estourar o limite de Shorts
+        body_to_narrate, truncated = _trim_to_words(body_to_narrate, gospel_body_word_budget(with_reflection=False))
 
-    parts = [
-        proclamation_header,
-        "Glória a Vós, Senhor.",
-        "[PAUSE:1.0]",
-        body_to_narrate,
-        "[PAUSE:1.0]",
-        "Palavra da Salvação. Glória a Vós, Senhor.",
-    ]
+    if is_multi and part_n > 1:
+        if cap_verse_part:
+            proclamation_header = (
+                f"Evangelho do Dia, parte {part_n}. Continuação do Evangelho de Jesus Cristo "
+                f"segundo {evangelist}, {cap_verse_part}."
+            )
+        else:
+            proclamation_header = (
+                f"Evangelho do Dia, parte {part_n}. Continuação do Evangelho de Jesus Cristo segundo {evangelist}."
+            )
+        parts = [proclamation_header, "[PAUSE:0.8]", body_to_narrate]
+    else:
+        parts = [proclamation_header, "Glória a Vós, Senhor.", "[PAUSE:1.0]", body_to_narrate]
 
-    if homily_reflection and homily_reflection.strip():
+    if truncated:
+        parts.append("O texto completo está na legenda.")
+
+    if is_multi and part_n < total_n:
+        # Parte intermediária: sem encerramento litúrgico; chamada para a próxima parte
         parts.append("[PAUSE:1.0]")
-        parts.append(f"Reflexão de hoje: {clean_text_for_speech(homily_reflection)}")
-
-    parts.append("[PAUSE:1.2]")
-    parts.append("Que a luz do Evangelho guarde seus passos. Escreva Amém nos comentários, deixe sua intenção e compartilhe a Palavra de Deus.")
+        parts.append(
+            f"O Evangelho continua na parte {part_n + 1}, hoje às nove e meia. "
+            "Siga o perfil para não perder."
+        )
+    else:
+        parts.append("[PAUSE:1.0]")
+        parts.append("Palavra da Salvação. Glória a Vós, Senhor.")
+        if include_reflection:
+            parts.append("[PAUSE:1.0]")
+            parts.append(f"Reflexão de hoje: {clean_text_for_speech(homily_reflection)}")
+        parts.append("[PAUSE:1.2]")
+        parts.append("Que a luz do Evangelho guarde seus passos. Escreva Amém nos comentários, deixe sua intenção e compartilhe a Palavra de Deus.")
 
     full = " ".join(parts).strip()
     return re.sub(r"\s+", " ", full)

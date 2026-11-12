@@ -18,6 +18,7 @@ from config.settings import (
     OUTPUT_IMAGES,
     OUTPUT_VIDEOS,
 )
+from src.processor.ai_formatter import append_ai_disclosure
 from src.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -210,6 +211,7 @@ def publish_via_postproxy(post_data: dict[str, Any]) -> bool:
         if isinstance(hashtags, list) and hashtags:
             tags_str = " ".join([f"#{t.lstrip('#')}" for t in hashtags])
             caption = f"{caption}\n\n{tags_str}".strip()
+    caption = append_ai_disclosure(caption)
 
     publisher = PostproxyPublisher(api_key=POSTPROXY_API_KEY, base_url=POSTPROXY_BASE_URL)
 

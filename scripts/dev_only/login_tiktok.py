@@ -1,7 +1,12 @@
 """
-scripts/login_tiktok.py
------------------------
-Abre o navegador para autenticar no TikTok uma única vez e salvar a sessão.
+scripts/dev_only/login_tiktok.py
+--------------------------------
+[SOMENTE DESENVOLVIMENTO / USO PESSOAL COM RISCO]
+Abre o navegador para autenticar no TikTok via Playwright e salvar a sessão.
+AVISO JURÍDICO / TERMOS DE USO:
+Automação de login/postagem por sessão web viola os Termos de Serviço do TikTok
+e pode resultar em bloqueio ou banimento da conta. Em produção, utilize apenas
+API oficial / parceiros homologados (Buffer ou Postproxy).
 """
 import sys
 from pathlib import Path
