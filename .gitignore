@@ -20,6 +20,7 @@ config/youtube_token.json
 data/db/
 data/audio/
 !data/audio/README.md
+!data/audio/LICENSES.json
 data/audio_copyrighted_backup/
 data/backgrounds/cache/
 data/saints/images/

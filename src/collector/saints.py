@@ -60,6 +60,8 @@ def save_saint_to_catalog(target_date: date, saint_data: dict[str, Any], filepat
             "quote": saint_data.get("quote", "").strip(),
             "prayer": saint_data.get("prayer", "").strip(),
             "history": saint_data.get("history", "").strip(),
+            "source": saint_data.get("source") or saint_data.get("source_url") or "Síntese editorial Bible Reels",
+            "license": saint_data.get("license") or "Síntese editorial gerada por IA (fatos históricos)",
         }
         if saint_data.get("image_url"):
             entry["image_url"] = saint_data["image_url"]

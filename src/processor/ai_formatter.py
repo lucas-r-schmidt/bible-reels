@@ -10,7 +10,14 @@ import re
 import google.generativeai as genai
 import requests
 
-from config.settings import GEMINI_API_KEY, GEMINI_MODEL, CONTENT_LANGUAGE, GROQ_API_KEY, GROQ_MODEL
+from config.settings import (
+    GEMINI_API_KEY,
+    GEMINI_MODEL,
+    CONTENT_LANGUAGE,
+    GROQ_API_KEY,
+    GROQ_MODEL,
+    LITURGY_OFFICIAL_URL,
+)
 from src.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -404,7 +411,7 @@ Gere um objeto JSON estrito com as seguintes chaves:
   "homily_reflection": "Uma reflexão pastoral/homilia concisa e profunda de 1 parágrafo (máximo 200 caracteres) aplicando a mensagem de Jesus para a vida diária dos fiéis hoje.",
   "caption": "Legenda completa para redes sociais contendo: 1) Título solene '📖 Evangelho do Dia — {clean_ref}'; 2) Celebração se houver; 3) Texto completo do Evangelho; 4) Reflexão pastoral/homilia; 5) Chamada devocional ('Deixe seu Amém e compartilhe a Boa Nova'); 6) Bloco de hashtags católicas.",
   "hashtags": ["evangelhododia", "palavradosenhor", "liturgiadiaria", "catolicismo", "fe", "evangelho", "reelsbrasil", "cristao", "bencaos"],
-  "visual_prompt": "Cinematic holy bible on altar, soft golden divine sunbeams, ancient reverent church ambiance, sacred illumination, peaceful and sacred, 8k"
+  "visual_prompt": "Descrição cinematográfica em inglês (15 a 25 palavras) da cena bíblica ESPECÍFICA deste Evangelho (ex se for mar/pesca: 'Ancient wooden boat on Sea of Galilee, dramatic golden sunrise, peaceful calm waters, 8k'; se for semeadura: 'Biblical farmer sowing seeds over sunlit golden hills of Judea, warm morning rays'; se for cura/compaixão: 'Compassionate Christ surrounded by reverent followers on rocky mountain path at dusk'). NUNCA use 'holy bible on altar' ou cenas genéricas repetitivas."
 }}"""
 
     # 1. Tenta Gemini
@@ -432,7 +439,7 @@ Gere um objeto JSON estrito com as seguintes chaves:
                 "homily_reflection": data.get("homily_reflection", "").strip(),
                 "caption": data["caption"].strip(),
                 "hashtags": hashtags,
-                "visual_prompt": data.get("visual_prompt", "Cinematic holy bible with soft sunlight on altar")
+                "visual_prompt": data.get("visual_prompt", f"Serene biblical landscape in Galilee at golden hour dawn, divine sunbeams, {clean_ref}")
             }
     except Exception as exc:
         log.warning(f"Falha ao formatar Evangelho via Gemini ({exc}). Tentando Groq...")
@@ -468,12 +475,12 @@ Gere um objeto JSON estrito com as seguintes chaves:
                         "homily_reflection": data.get("homily_reflection", "").strip(),
                         "caption": data["caption"].strip(),
                         "hashtags": hashtags,
-                        "visual_prompt": data.get("visual_prompt", "Cinematic holy bible with soft sunlight on altar")
+                        "visual_prompt": data.get("visual_prompt", f"Serene biblical landscape in Galilee at golden hour dawn, divine sunbeams, {clean_ref}")
                     }
     except Exception as exc:
         log.warning(f"Falha ao formatar Evangelho via Groq ({exc}).")
 
-    # 3. Fallback determinístico
+    # 3. Fallback determinístico contextualizado
     clean_text = text.strip()
     sentences = [s.strip() for s in re.split(r"(?<=[.?!])\s+", clean_text) if s.strip()]
     key_fallback = " ".join(sentences[:2]) if len(sentences) >= 2 else clean_text[:280]
@@ -486,6 +493,20 @@ Gere um objeto JSON estrito com as seguintes chaves:
         f"Deixe seu \"Amém\" nos comentários e compartilhe esta mensagem sagrada! 🙏\n\n"
         f"#evangelhododia #liturgiadiaria #fe #jesus #palavradedeus #catolicismo #reelsbrasil"
     )
+
+    v_prompt_fallback = "Serene biblical landscape in Galilee at golden hour dawn, divine sunbeams"
+    low_t = clean_text.lower()
+    if any(k in low_t for k in ("mar", "barco", "pesca", "peixe", "vento", "tempestade")):
+        v_prompt_fallback = "Ancient wooden boat on tranquil Sea of Galilee, radiant morning sunrise, celestial peace"
+    elif any(k in low_t for k in ("semente", "trigo", "campo", "terra", "fruto", "planta")):
+        v_prompt_fallback = "Golden wheat field in ancient Judea swaying gently under celestial dawn light"
+    elif any(k in low_t for k in ("ceg", "cur", "lepr", "enferm", "mão")):
+        v_prompt_fallback = "Sacred scene of divine compassion and healing, golden celestial aura of peace"
+    elif any(k in low_t for k in ("monte", "oliva", "orou", "montanha")):
+        v_prompt_fallback = "Majestic Mount of Olives under dramatic starry sky, gentle moonlight and prayer"
+    elif any(k in low_t for k in ("pão", "vinho", "ceia", "banquete")):
+        v_prompt_fallback = "Ancient reverent supper table with bread and chalice, warm holy candlelight"
+
     return {
         "hook_title": "NÃO CONTINUE SEU DIA SEM OUVIR ISSO HOJE",
         "formatted_text": f"{clean_text}\n\n— {clean_ref}",
@@ -493,7 +514,7 @@ Gere um objeto JSON estrito com as seguintes chaves:
         "homily_reflection": "A Palavra do Senhor nos convida a manter o coração vigilante e acolher a Sua misericórdia hoje.",
         "caption": caption,
         "hashtags": ["evangelhododia", "liturgiadiaria", "fe", "jesus", "palavradedeus", "catolicismo"],
-        "visual_prompt": "Cinematic holy bible with soft divine illumination on altar"
+        "visual_prompt": f"{v_prompt_fallback}, {clean_ref}"
     }
 
 
@@ -706,7 +727,7 @@ Gere um objeto JSON estrito com:
   "hook_title": "Gancho magnético de 4 a 8 palavras para os PRIMEIROS 3 SEGUNDOS do vídeo. Use proteção do lar ou alívio imediato (ex para Salmo: '30 segundos para blindar sua casa contra todo mal', 'Coloque a mão no coração e ouça este Salmo', 'Se o seu coração está aflito, ouça agora'; ex para Oração: 'Oração poderosa: nenhum mal entrará na sua casa', 'Reze isso agora e sinta a paz entrar no seu lar', 'Blinde sua família antes de dormir com esta oração'). NUNCA use rótulos como 'SALMO DE PROTEÇÃO' ou 'ORAÇÃO PARA SEU LAR'.",
   "caption": "Legenda completa com: 1) Título honroso ({icon} {clean_title}); 2) Introdução convidando para momento de paz e proteção no lar; 3) Texto da oração/salmo em destaque; 4) Bênção final e chamada fraterna para compartilhar no WhatsApp da família e comentar Amém; 5) Bloco de hashtags.",
   "hashtags": ["oracao", "fe", "salmo", "protecaodivina", "deus", "paznolar", "catolicismo", "reelsbrasil"],
-  "visual_prompt": "Cinematic peaceful sanctuary, rays of heavenly morning sunlight piercing through stained glass, gentle glowing candles, sacred calm atmosphere, no text, 8k resolution"
+  "visual_prompt": "Descrição cinematográfica em inglês de cena bíblica ou espiritual inspirada nas metáforas específicas deste Salmo/Oração (ex: escudo de luz divina dourada protegendo o lar, anjo da guarda com asas radiantes, montanhas e refúgio na tempestade, pastagem verde serena junto a águas calmas, noite estrelada pacífica com lamparina a óleo, etc.). NUNCA use bíblia genérica sobre mesa. Sem texto, 8k."
 }}"""
 
     try:
@@ -773,10 +794,52 @@ Gere um objeto JSON estrito com:
         f"Que a paz do Senhor guarde a sua mente e a sua família hoje e sempre. Deixe seu \"Amém\" nos comentários e envie este vídeo para alguém que precisa de forças hoje! 🙏🕊️\n\n"
         f"#oracao #salmododia #protecaodivina #fe #deus #paz #catolicismo #reelsbrasil"
     )
+    v_prompt_fallback = "Majestic biblical landscape of divine shelter and refuge at dawn, golden heavenly sunbeams, sacred peace"
+    low_t = (clean_title + " " + clean_text).lower()
+    if any(k in low_t for k in ("pastor", "rebanho", "águas", "verde", "vale")):
+        v_prompt_fallback = "Lush green biblical pasture with tranquil still waters under divine golden dawn light, eternal peace"
+    elif any(k in low_t for k in ("anjo", "guard", "asas", "proteg", "praga", "91")):
+        v_prompt_fallback = "Radiant celestial guardian angel with luminous feathered wings shielding a peaceful home from shadows, holy aura"
+    elif any(k in low_t for k in ("rocha", "fortaleza", "refúgio", "escudo", "torre", "blind")):
+        v_prompt_fallback = "Ancient majestic stone fortress on mountain peak under golden rays of divine heavenly light, celestial shield of light"
+    elif any(k in low_t for k in ("noite", "dormir", "sono", "trevas", "amanhecer")):
+        v_prompt_fallback = "Peaceful starry biblical night over tranquil Galilee hills, warm ancient oil lamp glowing with divine serenity"
+    elif any(k in low_t for k in ("bento", "cruz", "mal", "inimigo")):
+        v_prompt_fallback = "Ancient reverent monastery courtyard with historic stone cross bathed in heavenly morning rays"
+
     return {
         "hook_title": hook_default,
         "formatted_text": card_text,
         "caption": caption,
         "hashtags": ["oracao", "fe", "salmododia", "protecaodivina", "paz", "deus"],
-        "visual_prompt": "Cinematic peaceful sanctuary, rays of heavenly sunlight, gentle glowing candles, sacred calm atmosphere"
+        "visual_prompt": f"{v_prompt_fallback}, {clean_title}"
     }
+
+
+def append_source_attribution(
+    caption: str,
+    source: str,
+    translation: str = "",
+    formatted_text: str = "",
+    hashtags: list[str] | None = None,
+) -> str:
+    """Anexa atribuição de fonte/licença na legenda para conformidade autoral."""
+    src = (source or "").strip().lower()
+    if src not in ("bible", "bible_api", "gospel", "psalm"):
+        return (caption or "").strip()
+
+    base = (caption or "").strip()
+    if not base:
+        tags_str = " ".join(f"#{t.lstrip('#')}" for t in (hashtags or []) if isinstance(t, str) and t.strip())
+        base = f"{(formatted_text or '').strip()}\n\n{tags_str}".strip()
+
+    attr = (translation or "").strip() or "Bíblia Livre (CC BY 3.0 BR)"
+    lines_to_add: list[str] = []
+    if "texto bíblico:" not in base.lower() and attr.lower() not in base.lower():
+        lines_to_add.append(f"📖 Texto bíblico: {attr}")
+    if src in ("gospel", "psalm") and LITURGY_OFFICIAL_URL not in base:
+        lines_to_add.append(f"✝️ Liturgia do dia: {LITURGY_OFFICIAL_URL}")
+
+    if not lines_to_add:
+        return base
+    return f"{base}\n\n" + "\n".join(lines_to_add)

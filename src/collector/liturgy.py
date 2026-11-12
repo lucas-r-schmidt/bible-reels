@@ -17,6 +17,8 @@ from typing import Any
 
 import requests
 
+from config.settings import LITURGY_OFFICIAL_URL, LITURGY_TEXT_COPY
+from src.collector.bible_api import fetch_verse
 from src.processor.db_manager import DBManager
 from src.utils.logger import get_logger
 
@@ -110,30 +112,39 @@ def fetch_liturgy_of_day(target_date: date | None = None) -> dict[str, Any] | No
                         ref_ev = m_ref.group(1).strip()
                     break
 
-            # Limpa e filtra o corpo do evangelho
-            ev_body_paras = []
-            capture = False
-            for p in paras:
-                low = p.lower()
-                if "proclamação do evangelho" in low:
-                    capture = True
-                    continue
-                if capture:
-                    if low.startswith("— palavra da salvação") or low.startswith("- palavra da salvação"):
-                        break
-                    if not low.startswith(("- glória a vós", "— glória a vós")):
-                        ev_body_paras.append(p)
+            # Limpa e filtra o corpo do evangelho apenas se LITURGY_TEXT_COPY=True (licença CNBB)
+            evangelho_text = ""
+            ev_attribution = ""
+            if LITURGY_TEXT_COPY:
+                ev_body_paras = []
+                capture = False
+                for p in paras:
+                    low = p.lower()
+                    if "proclamação do evangelho" in low:
+                        capture = True
+                        continue
+                    if capture:
+                        if low.startswith("— palavra da salvação") or low.startswith("- palavra da salvação"):
+                            break
+                        if not low.startswith(("- glória a vós", "— glória a vós")):
+                            ev_body_paras.append(p)
 
-            evangelho_text = " ".join(ev_body_paras).strip()
-            # Remove numeração de versículos no meio do texto (ex: "1 o Senhor escolheu...", "39 \"Ficai certos...", ": 39 \"")
-            evangelho_text = re.sub(r'(?<=\s)\d+\s*(?=[\"“«A-ZÀ-Úa-zà-ú])', '', evangelho_text).strip()
-            evangelho_text = re.sub(r'(?<=[:—–-])\s*\d+\s*(?=[\"“«A-ZÀ-Úa-zà-ú])', ' ', evangelho_text).strip()
+                evangelho_text = " ".join(ev_body_paras).strip()
+                evangelho_text = re.sub(r'(?<=\s)\d+\s*(?=[\"“«A-ZÀ-Úa-zà-ú])', '', evangelho_text).strip()
+                evangelho_text = re.sub(r'(?<=[:—–-])\s*\d+\s*(?=[\"“«A-ZÀ-Úa-zà-ú])', ' ', evangelho_text).strip()
+                ev_attribution = "Liturgia CNBB (autorizada)"
+            elif ref_ev:
+                verse_res = fetch_verse(ref_ev)
+                if verse_res and verse_res.get("text"):
+                    evangelho_text = verse_res["text"]
+                    ev_attribution = verse_res.get("attribution", "Bíblia Livre (CC BY 3.0 BR)")
 
             evangelho_data = {
                 "reference": ref_ev or "Evangelho do Dia",
                 "text": evangelho_text,
                 "celebration": celebration_title,
-                "url": liturgy_url,
+                "url": LITURGY_OFFICIAL_URL,
+                "attribution": ev_attribution,
             }
 
         # 4. Extrai o Salmo Responsorial (pane liturgia-2)
@@ -164,12 +175,24 @@ def fetch_liturgy_of_day(target_date: date | None = None) -> dict[str, Any] | No
                 elif p.startswith("-"):
                     estrofes_sl.append(p.lstrip("- ").strip())
 
+            salmo_text = ""
+            sl_attribution = ""
+            if LITURGY_TEXT_COPY:
+                salmo_text = f"Refrão: {refrao_sl}\n\n" + "\n\n".join(estrofes_sl)
+                sl_attribution = "Liturgia CNBB (autorizada)"
+            elif ref_sl:
+                verse_sl = fetch_verse(ref_sl)
+                if verse_sl and verse_sl.get("text"):
+                    salmo_text = verse_sl["text"]
+                    sl_attribution = verse_sl.get("attribution", "Bíblia Livre (CC BY 3.0 BR)")
+
             salmo_data = {
                 "reference": ref_sl or "Salmo Responsorial",
-                "refrain": refrao_sl,
-                "verses": estrofes_sl,
-                "text": f"Refrão: {refrao_sl}\n\n" + "\n\n".join(estrofes_sl),
-                "url": liturgy_url,
+                "refrain": refrao_sl if LITURGY_TEXT_COPY else "",
+                "verses": estrofes_sl if LITURGY_TEXT_COPY else [],
+                "text": salmo_text,
+                "url": LITURGY_OFFICIAL_URL,
+                "attribution": sl_attribution,
             }
 
         log.info(f"Liturgia do dia {day:02d}/{month:02d} coletada com sucesso (Evangelho: {evangelho_data.get('reference')}, Salmo: {salmo_data.get('reference')})")
@@ -179,7 +202,7 @@ def fetch_liturgy_of_day(target_date: date | None = None) -> dict[str, Any] | No
             "celebration": celebration_title,
             "gospel": evangelho_data,
             "psalm": salmo_data,
-            "url": liturgy_url,
+            "url": LITURGY_OFFICIAL_URL,
         }
 
     except Exception as exc:
@@ -212,7 +235,7 @@ def collect_gospel_of_day(db: DBManager, target_date: date | None = None) -> dic
         reference=ref,
         text=g["text"],
         content_hash=content_hash,
-        translation=liturgy["celebration"]
+        translation=g.get("attribution") or liturgy["celebration"]
     )
 
     log.info(f"Evangelho do dia registrado no banco com sucesso: {ref} (ID {verse_id})")
@@ -241,7 +264,7 @@ def collect_psalm_of_day(db: DBManager, target_date: date | None = None) -> dict
         reference=ref,
         text=sl["text"],
         content_hash=content_hash,
-        translation=sl.get("refrain", "Salmo Responsorial")
+        translation=sl.get("attribution") or sl.get("refrain", "Salmo Responsorial")
     )
 
     return {**sl, "date_str": liturgy["date_str"], "celebration": liturgy["celebration"], "verse_id": verse_id}

@@ -23,7 +23,7 @@ from pathlib import Path
 
 from config.settings import DB_PATH, POSTS_PER_RUN, DEFAULT_PUBLISHER, OUTPUT_IMAGES, OUTPUT_VIDEOS
 from config.posting_schedule import (
-    MORNING, MIDDAY, EVENING, ANALYTICS, DAILY_JOBS,
+    MORNING, MORNING_PART2, MIDDAY, EVENING, ANALYTICS, DAILY_JOBS,
 )
 from src.collector.bible_api import collect_verses
 from src.collector.local_quotes import collect_quotes, collect_classic_prayers
@@ -32,6 +32,7 @@ from src.collector.saints import collect_saint_of_day, get_saint_for_date, get_s
 from src.media_gen.image_builder import generate_post_image
 from src.media_gen.video_builder import generate_video_from_image
 from src.processor.ai_formatter import (
+    append_source_attribution,
     format_verse,
     format_saint_post,
     format_gospel_post,
@@ -111,6 +112,41 @@ def step_collect(db: DBManager, source: str = "both", count: int = 5, theme: str
                 collected_items = [dict(row)]
     return collected_items
 
+def _gospel_part_caption(base_caption: str, part_no: int, total: int) -> str:
+    """Prefixa a legenda do Evangelho com a indicação da parte (Parte 1/2, 2/2)."""
+    base = base_caption or ""
+    if base.startswith("📖 Parte "):
+        base = base.split("\n\n", 1)[1] if "\n\n" in base else ""
+    if part_no < total:
+        prefix = f"📖 Parte {part_no}/{total} — a Parte {part_no + 1} sai hoje às {MORNING_PART2.lstrip('0').replace(':', 'h')}!"
+    else:
+        prefix = f"📖 Parte {part_no}/{total} — continuação do Evangelho de hoje."
+    return f"{prefix}\n\n{base}".strip()
+
+
+def _mark_gospel_parts(db: DBManager, item: dict, ai_data: dict, post_id: int) -> int:
+    """
+    Evangelho integral: se o texto não cabe em 1 vídeo (<= 170s), marca o post como Parte 1/N.
+    A Parte 2 é criada e publicada mais tarde (MORNING_PART2) para não competir com a Parte 1.
+    """
+    from src.media_gen.tts import split_gospel_text
+
+    total = len(split_gospel_text(item["text"]))
+    if total <= 1:
+        return 1
+    db.set_post_part(post_id, 1, total)
+    db.update_post_content(
+        post_id,
+        ai_data["formatted_text"],
+        ai_data["hashtags"],
+        ai_data["visual_prompt"],
+        caption=_gospel_part_caption(ai_data.get("caption", ""), 1, total),
+        hook_title=ai_data.get("hook_title", ""),
+    )
+    log.info(f"Evangelho dividido em {total} partes (Parte 2 às {MORNING_PART2}).")
+    return total
+
+
 def step_process(db: DBManager, limit: int = 5, publisher: str = DEFAULT_PUBLISHER, theme: str = "general", source: str | None = None) -> list[int]:
     log.info(f"=== [2/4] Processamento com Gemini Flash (Limite: {limit}, Tema: {theme}) ===")
     unused = db.get_unused_verses(limit=limit, source=source)
@@ -129,7 +165,9 @@ def step_process(db: DBManager, limit: int = 5, publisher: str = DEFAULT_PUBLISH
             saint_meta = get_saint_for_date(target_d)
             ai_data = format_saint_post(item["reference"], item["text"], saint_metadata=saint_meta, is_eve=True)
         elif item.get("source") == "gospel":
-            ai_data = format_gospel_post(item["reference"], item["text"], celebration=item.get("translation", ""))
+            trans_val = item.get("translation", "") or ""
+            cel_val = "" if ("bíblia livre" in trans_val.lower() or "domínio público" in trans_val.lower()) else trans_val
+            ai_data = format_gospel_post(item["reference"], item["text"], celebration=cel_val)
         elif item.get("source") == "novena":
             nov_info = check_active_novena(date.today()) or {
                 "saint_name": item["reference"].split("(")[0].replace("Novena de", "").strip(),
@@ -177,14 +215,26 @@ def step_process(db: DBManager, limit: int = 5, publisher: str = DEFAULT_PUBLISH
                         "visual_prompt": "Serene cinematic landscape at sunrise, golden sunlight filtering through mountains"
                     }
 
+        final_caption = append_source_attribution(
+            ai_data.get("caption", ""),
+            source=item.get("source", ""),
+            translation=item.get("translation", ""),
+            formatted_text=ai_data["formatted_text"],
+            hashtags=ai_data.get("hashtags"),
+        )
         post_id = db.insert_post(
             verse_id=item["id"],
             formatted_text=ai_data["formatted_text"],
             hashtags=ai_data["hashtags"],
             visual_prompt=ai_data["visual_prompt"],
-            caption=ai_data.get("caption", ""),
+            caption=final_caption,
             hook_title=ai_data.get("hook_title", "")
         )
+        if item.get("source") == "gospel":
+            try:
+                _mark_gospel_parts(db, item, ai_data, post_id)
+            except Exception as exc:
+                log.warning(f"Falha ao avaliar divisão do Evangelho em partes ({exc}). Seguindo com vídeo único.")
         created_post_ids.append(post_id)
         # Enfileira para publicador configurado
         target_platform = publisher or DEFAULT_PUBLISHER
@@ -277,7 +327,9 @@ def step_media(db: DBManager, limit: int = 5, make_video: bool = True, post_id: 
                 m_reflec = re.search(r"Reflexão:\s*([^\n\r]+)", caption)
                 if m_reflec:
                     homily = m_reflec.group(1).strip()
-            if not homily and hook_title:
+            part_total = int(post.get("part_total") or 1)
+            part_no = int(post.get("part_no") or 1)
+            if not homily and hook_title and part_total <= 1:
                 homily = hook_title
 
             slides = generate_gospel_carousel(
@@ -311,11 +363,21 @@ def step_media(db: DBManager, limit: int = 5, make_video: bool = True, post_id: 
             )
             vid_target = multi_video_frames[0] if multi_video_frames else video_frame
             slides_for_video = multi_video_frames or [video_frame]
+            from src.media_gen.tts import split_gospel_text
+            part_slice = None
+            if part_total > 1:
+                slices = split_gospel_text(post["formatted_text"])
+                if len(slices) >= part_no:
+                    part_slice = slices[part_no - 1]
+            # Evangelho do Dia: leitura integral (dividida em partes quando excede 170s)
             narration_text = build_gospel_narration_text(
                 reference=ref,
                 text=post["formatted_text"],
                 homily_reflection=homily,
-                concise=True
+                concise=False,
+                part=part_no if part_total > 1 else None,
+                total_parts=part_total if part_total > 1 else None,
+                part_text=part_slice,
             )
         elif source == "novena" or "novena" in ref.lower():
             content_type = "novena"
@@ -769,6 +831,55 @@ def run_prayer_pipeline(
     finally:
         db.close()
 
+def run_gospel_part2_pipeline(
+    publisher: str = DEFAULT_PUBLISHER,
+    make_video: bool = True,
+) -> int | None:
+    """Cria, renderiza e publica a Parte 2 do Evangelho do Dia (somente se a Parte 1 foi dividida)."""
+    import json as _json
+
+    log.info("=== [PIPELINE] Evangelho do Dia - Parte 2 ===")
+    db = DBManager(DB_PATH)
+    try:
+        p1 = db.get_recent_multipart_gospel_post()
+        if not p1:
+            log.info("Evangelho de hoje cabe em 1 vídeo (ou não foi gerado). Sem Parte 2.")
+            return None
+        if p1.get("status") != "published":
+            log.info(f"Parte 1 (Post #{p1['id']}) ainda não foi publicada. Parte 2 aguardando.")
+            return None
+
+        total = int(p1.get("part_total") or 2)
+        existing = db.get_gospel_part_post(p1["verse_id"], 2)
+        if existing and existing.get("status") == "published":
+            log.info(f"Parte 2 já publicada (Post #{existing['id']}).")
+            return existing["id"]
+
+        if existing:
+            pid = existing["id"]
+        else:
+            try:
+                hashtags = _json.loads(p1.get("hashtags") or "[]")
+            except Exception:
+                hashtags = []
+            pid = db.insert_post(
+                verse_id=p1["verse_id"],
+                formatted_text=p1["formatted_text"],
+                hashtags=hashtags,
+                visual_prompt=p1.get("visual_prompt", ""),
+                caption=_gospel_part_caption(p1.get("caption", ""), 2, total),
+                hook_title="A CONTINUAÇÃO DO EVANGELHO DE HOJE",
+            )
+            db.set_post_part(pid, 2, total)
+
+        step_media(db, limit=1, make_video=make_video, post_id=pid)
+        step_dispatch(db, platform=publisher, limit=1, make_video=make_video, post_id=pid)
+        log.info(f"Evangelho Parte 2 processado! Post #{pid}")
+        return pid
+    finally:
+        db.close()
+
+
 def run_carousel_pipeline(
     source: str = "gospel",
     target_date: date | None = None,
@@ -1021,6 +1132,14 @@ def check_and_catchup_missed_post(
                 log.info("✅ Post de recuperação do Evangelho concluído com sucesso!")
             except Exception as exc:
                 log.error(f"❌ Falha ao executar post de recuperação matinal: {exc}")
+
+        # Parte 2 do Evangelho (09:30): recupera se já passou do horário e ainda não saiu
+        part2_start = datetime.combine(today, dtime.fromisoformat(MORNING_PART2)).astimezone()
+        if now >= part2_start:
+            try:
+                run_gospel_part2_pipeline(publisher=publisher, make_video=make_video)
+            except Exception as exc:
+                log.error(f"❌ Falha ao recuperar Parte 2 do Evangelho: {exc}")
         return
 
     # Janela 2: 12:00 - Santo do Dia Oficial
@@ -1113,6 +1232,7 @@ def main() -> None:
     parser.add_argument("--saint", action="store_true", help="Gera post completo do Santo do Dia (coleta, IA, arte e fila)")
     parser.add_argument("--novena", action="store_true", help="Gera post da Novena Litúrgica ativa (Dia 1 a 9)")
     parser.add_argument("--gospel", action="store_true", help="Gera post do Evangelho do Dia (liturgia diária oficial)")
+    parser.add_argument("--gospel-part2", action="store_true", help="Gera e publica a Parte 2 do Evangelho do Dia (quando dividido)")
     parser.add_argument("--prayer", action="store_true", help="Gera post de Grandes Orações e Salmos clássicos")
     parser.add_argument("--psalm", action="store_true", help="Gera post do Salmo Responsorial do Dia")
     parser.add_argument("--community", action="store_true", help="Gera post de Oração Comunitária com nomes de inscritos")
@@ -1150,6 +1270,7 @@ def main() -> None:
         daily_count = 1 if args.count == POSTS_PER_RUN else args.count
         log.info("Iniciando modo Daemon com grade de alta conversão (3 Vídeos por dia + Analytics Noturno):")
         log.info(f"  🌅 06:30 -> Vídeo 9:16: Evangelho do Dia (Reels, TikTok, YouTube)")
+        log.info(f"  🌅 09:30 -> Vídeo 9:16: Evangelho do Dia - Parte 2 (somente se o texto integral exceder 170s)")
         log.info(f"  🕊️ 12:00 -> Vídeo 9:16: Santo do Dia Oficial (Reels, TikTok, YouTube)")
         log.info(f"  🌙 18:00 -> Vídeo 9:16: Salmo Responsorial ou Oração de Proteção (Reels, TikTok, YouTube)")
         log.info(f"  📊 23:15 -> Sincronização de Métricas & Analytics")
@@ -1165,6 +1286,15 @@ def main() -> None:
                 run_pipeline(source="gospel", count=daily_count, make_video=make_video_eff, publisher=args.publisher, dispatch_limit=daily_count, theme="morning")
 
         schedule.every().day.at(MORNING).do(_morning_job)
+
+        # 1b. Agendamento das 09:30 (Evangelho do Dia - Parte 2, apenas se o texto foi dividido)
+        def _morning_part2_job():
+            if datetime.now().weekday() == 6:
+                return
+            log.info("🌅 [09:30] Evangelho do Dia - Parte 2 (se houver)")
+            run_gospel_part2_pipeline(publisher=args.publisher, make_video=make_video_eff)
+
+        schedule.every().day.at(MORNING_PART2).do(_morning_part2_job)
 
         # 2. Agendamento das 12:00 (Meio-dia: Santo do Dia Oficial)
         def _midday_saint_job():
@@ -1218,6 +1348,10 @@ def main() -> None:
     if args.carousel:
         src = args.source if args.source in ("gospel", "prayer", "psalm", "saint", "novena") else "gospel"
         run_carousel_pipeline(source=src, publisher=args.publisher)
+        return
+
+    if args.gospel_part2:
+        run_gospel_part2_pipeline(publisher=args.publisher, make_video=make_video_eff)
         return
 
     if args.saint:

@@ -6,21 +6,27 @@
     "prayer": "Ó incomparável Senhora da Conceição Aparecida, Mãe de Deus e nossa Mãe, protegei o nosso Brasil, abençoai nossas famílias e derramai vossas graças sobre cada um de nós. Amém.",
     "history": "Em outubro de 1717, três humildes pescadores no Rio Paraíba do Sul retiraram das águas a imagem quebrada de Nossa Senhora da Conceição — primeiro o corpo, depois a cabeça. Em seguida, suas redes encheram-se milagrosamente de peixes. A devoção à Virgem Negra floresceu como símbolo de esperança, amor maternal e proteção do povo brasileiro.",
     "major_feast": true,
-    "has_novena": true
+    "has_novena": true,
+    "source": "Síntese biográfica editorial (fatos históricos)",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "10-13": {
     "name": "Nossa Senhora de Fátima",
     "title": "A Última Aparição e o Milagre do Sol",
     "quote": "Rezem o terço todos os dias para alcançarem a paz para o mundo e o fim da guerra.",
     "prayer": "Ó Virgem de Fátima, Senhora do Rosário, ensinai-nos a acolher os apelos do Teu Imaculado Coração e derramai a paz sobre as nossas famílias. Amém.",
-    "history": "Em 13 de outubro de 1917, na Cova da Iria, mais de 70 mil pessoas testemunharam o extraordinário 'Milagre do Sol', confirmando os segredos confiados aos três pastorinhos. A data encerra o ciclo das aparições de Fátima e é celebrada com imensa devoção nas comunidades católicas de todo o Brasil."
+    "history": "Em 13 de outubro de 1917, na Cova da Iria, mais de 70 mil pessoas testemunharam o extraordinário 'Milagre do Sol', confirmando os segredos confiados aos três pastorinhos. A data encerra o ciclo das aparições de Fátima e é celebrada com imensa devoção nas comunidades católicas de todo o Brasil.",
+    "source": "Síntese biográfica editorial (fatos históricos)",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "08-13": {
     "name": "Santa Dulce dos Pobres",
     "title": "Memória Litúrgica no Brasil — O Anjo Bom da Bahia",
     "quote": "No coração de quem ama a Deus, não há espaço para o ódio ou o desânimo.",
     "prayer": "Senhor, dai-nos a caridade simples e generosa de Santa Dulce, para que possamos enxergar o Teu rosto nos mais necessitados. Amém.",
-    "history": "Celebrada liturgicamente no Brasil em 13 de agosto pela CNBB, data em que tomou o hábito religioso em 1933. Maria Rita de Sousa Brito Lopes Pontes dedicou sua vida aos enfermos e desvalidos em Salvador, tornando-se a primeira santa nascida no Brasil."
+    "history": "Celebrada liturgicamente no Brasil em 13 de agosto pela CNBB, data em que tomou o hábito religioso em 1933. Maria Rita de Sousa Brito Lopes Pontes dedicou sua vida aos enfermos e desvalidos em Salvador, tornando-se a primeira santa nascida no Brasil.",
+    "source": "Síntese biográfica editorial (fatos históricos)",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "10-04": {
     "name": "São Francisco de Assis",
@@ -29,7 +35,9 @@
     "prayer": "Senhor Jesus, ensinai-nos a amar toda a criação com a simplicidade e a pureza de São Francisco de Assis. Fazei de nós mensageiros de concórdia e caridade. Amém.",
     "history": "Nascido em Assis no século XII, Francisco renunciou à nobreza e aos bens materiais para abraçar a 'Dama Pobreza'. Fundou a Ordem dos Franciscanos, pregou a reconciliação e o respeito fraterno a todas as criaturas de Deus.",
     "major_feast": true,
-    "has_novena": true
+    "has_novena": true,
+    "source": "Síntese biográfica editorial (fatos históricos)",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "10-01": {
     "name": "Santa Teresinha do Menino Jesus",
@@ -38,7 +46,9 @@
     "prayer": "Santa Teresinha, derramai do Céu uma chuva de rosas sobre nossas vidas e ensinai-nos o vosso caminho de confiança total no amor de Deus. Amém.",
     "history": "Marie-Françoise-Thérèse Martin entrou no Carmelo de Lisieux aos 15 anos. Viveu a 'Pequena Via', que consiste em realizar com amor extraordinário até os menores gestos cotidianos oferecidos a Deus.",
     "major_feast": true,
-    "has_novena": true
+    "has_novena": true,
+    "source": "Síntese biográfica editorial (fatos históricos)",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "10-28": {
     "name": "São Judas Tadeu",
@@ -47,7 +57,9 @@
     "prayer": "São Judas Tadeu, apóstolo fiel e patrono dos aflitos, rogai por nós nas causas mais difíceis e alcançai-nos a bênção da perseverança na fé. Amém.",
     "history": "Primo de Jesus e mártir da fé, São Judas Tadeu percorreu a Mesopotâmia e a Pérsia anunciando o Evangelho com fidelidade heroica. Sua intercessão é invocada mundialmente nos momentos de angústia extrema.",
     "major_feast": true,
-    "has_novena": true
+    "has_novena": true,
+    "source": "Síntese biográfica editorial (fatos históricos)",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "06-13": {
     "name": "Santo Antônio de Pádua",
@@ -56,14 +68,18 @@
     "prayer": "Santo Antônio, mestre da Palavra e amigo dos humildes, ajudai-nos a encontrar a paz, a reconciliação e a graça de que necessitamos. Amém.",
     "history": "Nascido em Lisboa e falecido em Pádua, Santo Antônio foi um dos maiores teólogos e pregadores da Igreja Católica. Famoso por sua caridade inesgotável com o pão dos pobres e pelo dom dos milagres.",
     "major_feast": true,
-    "has_novena": true
+    "has_novena": true,
+    "source": "Síntese biográfica editorial (fatos históricos)",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "06-24": {
     "name": "São João Batista",
     "title": "O Precursor do Senhor",
     "quote": "É necessário que Ele cresça e que eu diminua.",
     "prayer": "Deus eterno, que enviastes São João Batista para preparar os caminhos do Salvador, purificai os nossos corações com o fogo do arrependimento e da verdade. Amém.",
-    "history": "O maior dos profetas nascido de mulher, anunciou a vinda de Jesus Cristo nas margens do Rio Jordão e batizou o Cordeiro de Deus, selando com seu martírio o testemunho incondicional da verdade."
+    "history": "O maior dos profetas nascido de mulher, anunciou a vinda de Jesus Cristo nas margens do Rio Jordão e batizou o Cordeiro de Deus, selando com seu martírio o testemunho incondicional da verdade.",
+    "source": "Síntese biográfica editorial (fatos históricos)",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "03-19": {
     "name": "São José",
@@ -72,14 +88,18 @@
     "prayer": "Ó glorioso São José, protetor da Sagrada Família, velai por nossos lares, concedei-nos o sustento digno do trabalho e guardai nossos corações na retidão. Amém.",
     "history": "Homem justo e carpinteiro de Nazaré, recebeu de Deus a sublime missão de proteger o Menino Jesus e a Virgem Maria, governando a Sagrada Família com ternura, prudência e trabalho diligente.",
     "major_feast": true,
-    "has_novena": true
+    "has_novena": true,
+    "source": "Síntese biográfica editorial (fatos históricos)",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "04-23": {
     "name": "São Jorge",
     "title": "Soldado de Cristo e Grande Mártir",
     "quote": "Eu andarei vestido e armado com as armas de Deus, para que meus inimigos não me alcancem.",
     "prayer": "Ó São Jorge, guerreiro leal e defensor da justiça, dai-nos coragem para vencer as batalhas espirituais e protegei-nos de todo o mal sob o vosso escudo. Amém.",
-    "history": "Soldado romano na Capadócia, São Jorge defendeu publicamente os cristãos perseguidos pelo imperador Diocleciano. Preferiu o martírio à apostasia, tornando-se arquétipo da vitória da fé contra a opressão."
+    "history": "Soldado romano na Capadócia, São Jorge defendeu publicamente os cristãos perseguidos pelo imperador Diocleciano. Preferiu o martírio à apostasia, tornando-se arquétipo da vitória da fé contra a opressão.",
+    "source": "Síntese biográfica editorial (fatos históricos)",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "05-22": {
     "name": "Santa Rita de Cássia",
@@ -88,7 +108,9 @@
     "prayer": "Santa Rita de Cássia, modelo de paciência e perdão, intercedei por nós nos momentos de desespero e alcançai-nos a graça de transformar as dores em flores de caridade. Amém.",
     "history": "Esposa paciente, mãe dedicada e mais tarde religiosa agostiniana, Santa Rita superou tragédias familiares através do perdão heróico. Recebeu o estigma de um espinho da coroa de Jesus em sua fronte.",
     "major_feast": true,
-    "has_novena": true
+    "has_novena": true,
+    "source": "Síntese biográfica editorial (fatos históricos)",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "07-11": {
     "name": "São Bento de Núrsia",
@@ -97,7 +119,9 @@
     "prayer": "A Cruz Sagrada seja a minha luz, não seja o dragão o meu guia. Retira-te, satanás, nunca me aconselhes coisas vãs. É mau o que tu me ofereces, bebe tu mesmo o teu veneno. Amém.",
     "history": "Fundador da Abadia de Monte Cassino e da Ordem dos Beneditinos, escreveu a célebre Regra que equilibra oração, silêncio e trabalho diligente, sendo reconhecido como grande defensor contra as ciladas do maligno.",
     "major_feast": true,
-    "has_novena": true
+    "has_novena": true,
+    "source": "Síntese biográfica editorial (fatos históricos)",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "09-29": {
     "name": "Santos Arcanjos Miguel, Gabriel e Rafael",
@@ -106,7 +130,9 @@
     "prayer": "São Miguel Arcanjo, defendei-nos no combate. Sede o nosso refúgio contra as maldades e ciladas do demônio. Ordene-lhe Deus, instantemente o pedimos. Amém.",
     "history": "Mensageiros supremos do Altíssimo: Miguel combate as forças das trevas, Gabriel anuncia os mistérios da Salvação e Rafael conduz a cura do corpo e da alma nas jornadas da vida.",
     "major_feast": true,
-    "has_novena": true
+    "has_novena": true,
+    "source": "Síntese biográfica editorial (fatos históricos)",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "12-08": {
     "name": "Imaculada Conceição da Virgem Maria",
@@ -115,28 +141,36 @@
     "prayer": "Ó Maria concebida sem pecado, rogai por nós que recorremos a vós. Purificai nosso olhar e guardai nossa alma na santidade. Amém.",
     "history": "Dogma proclamado em 1854 pelo Papa Pio IX, que celebra a graça singular concedida à Virgem Maria de ser preservada de toda mancha do pecado original desde o primeiro instante de sua concepção.",
     "major_feast": true,
-    "has_novena": true
+    "has_novena": true,
+    "source": "Síntese biográfica editorial (fatos históricos)",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "12-25": {
     "name": "Natal de Nosso Senhor Jesus Cristo",
     "title": "A Natividade do Salvador",
     "quote": "O Verbo se fez carne e habitou entre nós, cheio de graça e de verdade.",
     "prayer": "Senhor Jesus Cristo, Menino Deus nascido em Belém, renascei hoje em nossos lares e trazei a Tua paz verdadeira a todos os corações. Amém.",
-    "history": "A maior celebração da esperança humana: o próprio Deus que assume a nossa condição frágil numa manjedoura para resgatar a humanidade pelas vias do amor e da humildade."
+    "history": "A maior celebração da esperança humana: o próprio Deus que assume a nossa condição frágil numa manjedoura para resgatar a humanidade pelas vias do amor e da humildade.",
+    "source": "Síntese biográfica editorial (fatos históricos)",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "10-14": {
     "name": "São Calisto I",
     "title": "Papa e Mártir",
     "quote": "A fé firme é a âncora que nos sustém nas tempestades da vida.",
     "prayer": "Ó São Calisto, exemplo de coragem e fé,\nintercede por nós junto ao Senhor.\nQue possamos permanecer firmes na verdade,\ncomo tu permaneceste até o martírio.",
-    "history": "Calisto nasceu na Grécia por volta do século III e, após uma vida dedicada ao serviço e à oração, foi eleito papa em 251. Seu pontificado coincidiu com a perseguição de Decio, durante a qual ele sofreu torturas e foi exilado, mas manteve a esperança e a liderança da Igreja.\nEle morreu como mártir em 258, após recusar renunciar à fé cristã. Seu testemunho de coragem e fidelidade inspirou gerações, sendo lembrado como defensor da ortodoxia e modelo de resistência diante da opressão."
+    "history": "Calisto nasceu na Grécia por volta do século III e, após uma vida dedicada ao serviço e à oração, foi eleito papa em 251. Seu pontificado coincidiu com a perseguição de Decio, durante a qual ele sofreu torturas e foi exilado, mas manteve a esperança e a liderança da Igreja.\nEle morreu como mártir em 258, após recusar renunciar à fé cristã. Seu testemunho de coragem e fidelidade inspirou gerações, sendo lembrado como defensor da ortodoxia e modelo de resistência diante da opressão.",
+    "source": "Síntese biográfica editorial (fatos históricos)",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "10-15": {
     "name": "Santa Teresa de Ávila",
     "title": "Virgem e Doutora da Igreja",
     "quote": "A oração é a chave que abre o coração de Deus.",
     "prayer": "Ó Santa Teresa, interceda por nós junto a Cristo.\nConduza-nos à intimidade com o Senhor e à prática da sua vontade.\nAmém.",
-    "history": "Nascida em 1515 em Gotarrendura, Espanha, Teresa de Ávila entrou no convento de São José de Ávila aos 20 anos. Recebeu o dom da visão mística e, após profundas experiências de oração, reformou a ordem carmelita, fundando numerosos conventos que enfatizavam a vida contemplativa e a disciplina espiritual.\nComo escritora, sua obra-prima \"O Livro da Vida\" e outros tratados revelam a profundidade da sua teologia interior. Declarada Doutora da Igreja em 1970, sua influência perdura, inspirando a vida de oração, a reforma religiosa e a busca de uma relação pessoal e autêntica com Deus."
+    "history": "Nascida em 1515 em Gotarrendura, Espanha, Teresa de Ávila entrou no convento de São José de Ávila aos 20 anos. Recebeu o dom da visão mística e, após profundas experiências de oração, reformou a ordem carmelita, fundando numerosos conventos que enfatizavam a vida contemplativa e a disciplina espiritual.\nComo escritora, sua obra-prima \"O Livro da Vida\" e outros tratados revelam a profundidade da sua teologia interior. Declarada Doutora da Igreja em 1970, sua influência perdura, inspirando a vida de oração, a reforma religiosa e a busca de uma relação pessoal e autêntica com Deus.",
+    "source": "Síntese biográfica editorial (fatos históricos)",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "10-21": {
     "name": "Santa Úrsula",
@@ -145,7 +179,9 @@
     "prayer": "As santas mártires, que deram o testemunho de Cristo com seu sangue e viveram dedicadas à educação cristã,\nintercedei pelas religiosas que propagam o carisma, sede auxílio materno a todos que recorrem a ti.\nPor Cristo, nosso Senhor. Amém.",
     "history": "Santa Úrsula nasceu em 362, filha dos reis da Cornúbia, na Inglaterra. Desde jovem fez um voto secreto de consagração total a Deus, o que a fez recusar o casamento proposto pelo duque pagão Conanus, apesar da pressão de seu pai. Pediu três anos para tentar converter o pretendente, mas sem sucesso, e partiu para as núpcias acompanhada de onze jovens virgens. A comitiva navegou pelo Reno até Colônia, onde o exército de Átila atacou; todos foram mortos, exceto Úrsula, cuja beleza encantou o próprio rei dos hunos. Ao ser proposta em casamento, ela respondeu que já era esposa de Cristo, e Átila, enfurecido, degolou‑a em 21 de outubro de 383.\n\nNa Idade Média, Ângela de Mérici fundou a Companhia de Santa Úrsula para oferecer formação cristã às meninas, desejando que fossem multiplicadoras do Evangelho. As Irmãs Ursulinas, como são chamadas, mantêm viva a memória de Santa Úrsula e de sua fundadora, espalhando sua missão pelos cinco continentes.",
     "image_url": "https://img.cancaonova.com/cnimages/canais/uploads/sites/2/2022/10/Santa-Úrsula.jpg",
-    "source_url": "https://santo.cancaonova.com/santo/santa-ursula-e-as-onze-companheiras-martires/?sDia=21&sMes=10&sAno=2026"
+    "source_url": "https://santo.cancaonova.com/santo/santa-ursula-e-as-onze-companheiras-martires/?sDia=21&sMes=10&sAno=2026",
+    "source": "https://santo.cancaonova.com/santo/santa-ursula-e-as-onze-companheiras-martires/?sDia=21&sMes=10&sAno=2026",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "10-22": {
     "name": "São João Paulo II",
@@ -154,7 +190,9 @@
     "prayer": "Nosso santo Papa da Juventude, suscite novos pastores de jovens e dê-lhes o mesmo amor que tens.\nConduza seus filhos queridos a encontrar e viver sua vocação em cada estado de vida.\nAmém.",
     "history": "Karol Józef Wojtyła nasceu em 18 de maio de 1920, em Wadowice, sendo o mais novo de três irmãos. A gestação foi de risco, mas sua mãe, Emilia, manteve‑a, e ele recebeu o apelido carinhoso de Lolek. Perdeu a irmã Olga antes de nascer, o irmão Edmund, médico que morreu de escarlatina, e, aos 21 anos, seu pai, de quem herdou devoção à Virgem Maria, honestidade e patriotismo, formando seu primeiro “seminário doméstico”.\n\nMesmo diante das perdas, enfrentou a ocupação nazista trabalhando em pedreira e indústria química para evitar a deportação. Assistiu aos horrores da guerra, conhecendo histórias de sofrimento que reforçaram seu amor pela Polônia e a convicção de que salvar uma vida salva o mundo inteiro, preparando‑o para o futuro pontificado.",
     "image_url": "https://img.cancaonova.com/cnimages/canais/uploads/sites/2/2022/10/São-João-Paulo-II-300-x-300-1.jpg",
-    "source_url": "https://santo.cancaonova.com/santo/sao-joao-paulo-ii-o-terceiro-maior-pontificado-da-historia-da-igreja/?sDia=22&sMes=10&sAno=2026"
+    "source_url": "https://santo.cancaonova.com/santo/sao-joao-paulo-ii-o-terceiro-maior-pontificado-da-historia-da-igreja/?sDia=22&sMes=10&sAno=2026",
+    "source": "https://santo.cancaonova.com/santo/sao-joao-paulo-ii-o-terceiro-maior-pontificado-da-historia-da-igreja/?sDia=22&sMes=10&sAno=2026",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "10-25": {
     "name": "Santo Antônio de Sant’Anna Galvão",
@@ -163,7 +201,9 @@
     "prayer": "Poderoso santo brasileiro, que através da tua intensa devoção mariana alcançaste milhares de prodígios,\nseja o nosso protetor, padroeiro e pai espiritual.\nDá‑nos o mesmo amor a Maria para que, como tu, alcancemos a santidade.\nAmém.",
     "history": "Frei Galvão nasceu em 10 de maio de 1739, na Vila de Santo Antônio de Guaratinguetá, atual Guaratinguetá (Vale do Paraíba), então parte da Capitania de São Paulo. Era o quarto de dez filhos de família religiosa, rica e nobre; seu pai, Antônio Galvão de França, era capitão‑mor e membro da Ordem Terceira Franciscana, e sua mãe, Isabel Leite de Barros.\n\nAos 13 anos foi enviado ao Colégio de Belém, seminário jesuíta na Bahia, onde estudou de 1752 a 1756, destacando‑se em construção civil e prática cristã. Ordenado sacerdote em 11 de julho de 1762, serviu no Convento de São Francisco em São Paulo, tornou‑se confessor, pregador e porteiro, recebeu o título de “novo esplendor do Convento” e foi admitido na Academia Paulistana de Letras por suas obras poéticas em latim.",
     "image_url": "https://img.cancaonova.com/cnimages/canais/uploads/sites/2/2023/10/Frei-Galvão.jpg",
-    "source_url": "https://santo.cancaonova.com/santo/santo-antonio-de-santanna-galvao-o-frei-galvao/?sDia=25&sMes=10&sAno=2026"
+    "source_url": "https://santo.cancaonova.com/santo/santo-antonio-de-santanna-galvao-o-frei-galvao/?sDia=25&sMes=10&sAno=2026",
+    "source": "https://santo.cancaonova.com/santo/santo-antonio-de-santanna-galvao-o-frei-galvao/?sDia=25&sMes=10&sAno=2026",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "10-22-marcos": {
     "name": "São Marcos de Jerusalém",
@@ -172,7 +212,9 @@
     "prayer": "Ó Deus, concedei-nos pela intercessão de São Marcos de Jerusalém a coragem de testemunhar a verdade do Evangelho em todas as circunstâncias da vida. Amém.",
     "history": "São Marcos foi o primeiro bispo de origem gentia na sé de Jerusalém após a destruição da cidade pelo imperador Adriano. Conduziu o rebanho cristão com admirável fidelidade, unindo os fiéis dispersos e sofrendo o martírio no século II sob a perseguição imperial.",
     "feast_day": "22/10",
-    "is_alternative": true
+    "is_alternative": true,
+    "source": "Síntese biográfica editorial (fatos históricos)",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "10-23": {
     "name": "São João de Capistrano",
@@ -181,7 +223,9 @@
     "prayer": "Ao general celeste, rogamos sua proteção sobre os soldados e autoridades.\nSeja exemplo dos padres capelães e militares, combatentes da fé.\nDá-nos coragem na evangelização. Amém.",
     "history": "Capistrano, na Abruzzo, nasceu filho de um barão alemão e estudou direito em Perugia, tornando‑se jurista e governador. Preso pela família Malatesta, descobriu o chamado de Deus; ao ser libertado, ingressou na Ordem dos Frades Menores, dedicando‑se à pregação, à defesa da ortodoxia e à reforma interna da ordem.\n\nAmigo de Bernardino de Siena, adotou a devoção ao IHS e combateu o fraticellismo, sendo chamado “Coluna da Observância”. Sob o papa Nicolau V, liderou exércitos contra os turcos, recrutando húngaros e marchando a Belgrado para romper o cerco, sempre em defesa do evangelho.",
     "image_url": "https://img.cancaonova.com/cnimages/canais/uploads/sites/2/2022/10/São-João-de-Capistrano-300-x-300.png",
-    "source_url": "https://santo.cancaonova.com/santo/sao-joao-de-capistrano-patrono-dos-capelaes-militares/?sDia=23&sMes=10&sAno=2026"
+    "source_url": "https://santo.cancaonova.com/santo/sao-joao-de-capistrano-patrono-dos-capelaes-militares/?sDia=23&sMes=10&sAno=2026",
+    "source": "https://santo.cancaonova.com/santo/sao-joao-de-capistrano-patrono-dos-capelaes-militares/?sDia=23&sMes=10&sAno=2026",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "10-24": {
     "name": "Santo Antônio Maria Claret",
@@ -190,7 +234,9 @@
     "prayer": "Zeloso pastor das almas, pedimos tua graça sobre os ramos claretianos;\npara que sigam fielmente teu exemplo e carisma;\ne que o nome de Jesus seja amado e adorado em todo o mundo. Amém.",
     "history": "Santo Antônio Maria Claret nasceu em 1807 em Sallent, perto de Barcelona, numa família numerosa. Educado na fé cristã, trabalhou como tecelão ao lado do pai até os 22 anos, quando ingressou no seminário e, aos 28, foi ordenado sacerdote, dedicando‑se ao ministério e às missões espanholas.\n\nCom amigos sacerdotes fundou a Congregação dos Missionários Filhos do Imaculado Coração de Maria, os Claretianos, e, nomeado arcebispo de Santiago de Cuba, evangelizou milhares, arriscando a vida pelos oprimidos. Em 1855 criou também o ramo feminino, as Missionárias Claretianas, ampliando seu carisma de evangelização e caridade.",
     "image_url": "https://img.cancaonova.com/cnimages/canais/uploads/sites/2/2022/10/Santo-Antônio-Maria-Claret-300-x-300-1.jpg",
-    "source_url": "https://santo.cancaonova.com/santo/santo-antonio-maria-claret-fundador-dos-claretianos-e-claretianas/?sDia=24&sMes=10&sAno=2026"
+    "source_url": "https://santo.cancaonova.com/santo/santo-antonio-maria-claret-fundador-dos-claretianos-e-claretianas/?sDia=24&sMes=10&sAno=2026",
+    "source": "https://santo.cancaonova.com/santo/santo-antonio-maria-claret-fundador-dos-claretianos-e-claretianas/?sDia=24&sMes=10&sAno=2026",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "10-26": {
     "name": "Santo Evaristo",
@@ -199,7 +245,9 @@
     "prayer": "Sucessor dos apóstolos, bebeste das fontes do Evangelho,\nconduz os cristãos ao verdadeiro entendimento do cristianismo,\nderruba as ideologias e más interpretações sobre Jesus e o Reino de Deus.\nAmém",
     "history": "Santo Evarizo, de origem grega de Antioquia, filho de Judas, nasceu em Belém e, por volta do ano 100, tornou‑se bispo de Roma, cargo que então ainda se designava como Papa. Segundo o Liber Pontificalis, foi reconhecido como mártir, embora os detalhes de sua morte não sejam claros, e sua vida se insere no contexto dos primeiros pontífices da Igreja.\n\nDurante seu pontificado, instituiu a distribuição dos sacerdotes de Roma entre vinte‑e‑cinco tituli e estabeleceu que os diáconos permanecessem ao lado do bispo durante a proclamação do prefácio da Missa, reforçando a ortodoxia e a solenidade litúrgica. Morreu em 105, possivelmente como mártir sob a perseguição de Trajano, e foi sepultado próximo ao apóstolo Pedro no Vaticano, sendo lembrado no calendário litúrgico em 26 de outubro.",
     "image_url": "https://img.cancaonova.com/cnimages/canais/uploads/sites/2/2022/10/Santo-Evaristo-Papa-e-Mártir-300-x-300-1.jpg",
-    "source_url": "https://santo.cancaonova.com/santo/santo-evaristo-o-quinto-papa-da-igreja-catolica/?sDia=26&sMes=10&sAno=2026"
+    "source_url": "https://santo.cancaonova.com/santo/santo-evaristo-o-quinto-papa-da-igreja-catolica/?sDia=26&sMes=10&sAno=2026",
+    "source": "https://santo.cancaonova.com/santo/santo-evaristo-o-quinto-papa-da-igreja-catolica/?sDia=26&sMes=10&sAno=2026",
+    "license": "Editorial Bible Reels (fatos históricos)"
   },
   "10-30": {
     "name": "São Frumêncio",
@@ -208,6 +256,8 @@
     "prayer": "Ó Deus, que nos destes em São Frumêncio um luminoso exemplo de fé e caridade, concedei‑nos por sua intercessão a graça de viver segundo o Evangelho.\nSão Frumêncio, rogai por nós!\nAmém.",
     "history": "São Frumêncio nasceu em Tiro da Fenícia e, ainda menino, viajou com seu irmão Edésio e o filósofo Merópio rumo às Índias. A embarcação foi assaltada no Mar Vermelho; só eles dois sobreviveram e foram feitos escravos em Axum, onde Edésio tornou‑se copeiro e Frumêncio administrador dos bens reais.\n\nCom inteligência e espírito de serviço conquistaram o coração do rei Ezana, protegeram mercadores cristãos e, com permissão, construíram uma igrejinha. Após quase vinte anos, Frumêncio, ao lado de Atanásio de Alexandria, recebeu o poder sacerdotal e foi nomeado bispo de toda a Etiópia em 350, traduzindo a Bíblia e a liturgia para a língua local e convertendo o rei, a rainha e muitos povos.",
     "image_url": "https://img.cancaonova.com/cnimages/canais/uploads/sites/2/2021/10/santododia-São-Frumêncio-150x150.jpg",
-    "source_url": "https://santo.cancaonova.com/santo/sao-frumencio/?sDia=30&sMes=10&sAno=2026"
+    "source_url": "https://santo.cancaonova.com/santo/sao-frumencio/?sDia=30&sMes=10&sAno=2026",
+    "source": "https://santo.cancaonova.com/santo/sao-frumencio/?sDia=30&sMes=10&sAno=2026",
+    "license": "Editorial Bible Reels (fatos históricos)"
   }
 }
