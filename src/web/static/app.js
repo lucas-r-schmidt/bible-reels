@@ -263,7 +263,7 @@ document.addEventListener("DOMContentLoaded", () => {
     tbody.innerHTML = users.map(u => {
       if (u.status === "pending") pendingCount++;
       const isSelf = currentUser && currentUser.id === u.id;
-      const isAdmEmail = u.email.toLowerCase() === "lucas.r.schmidt@gmail.com";
+      const isAdmEmail = u.role === "admin" && (isSelf || u.id === 1);
 
       let statusBadge = "";
       if (u.status === "active") {

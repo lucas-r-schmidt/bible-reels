@@ -17,6 +17,7 @@ import base64
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 from urllib.parse import quote
@@ -183,7 +184,8 @@ def _try_fetch_wikimedia_sacred_art(clean_prompt: str, reference: str, cached_fi
             f"&gsrnamespace=6&gsrsearch={quote('filetype:bitmap ' + search_query)}"
             "&gsrlimit=8&prop=imageinfo&iiprop=url|size|extmetadata&format=json"
         )
-        resp = requests.get(url, headers={"User-Agent": "BibleReelsBot/1.0 (lucas.r.schmidt@gmail.com)"}, timeout=12)
+        ua_contact = os.getenv("ADMIN_EMAIL", "https://github.com/biblereels")
+        resp = requests.get(url, headers={"User-Agent": f"BibleReelsBot/1.0 ({ua_contact})"}, timeout=12)
         if resp.status_code == 200:
             pages = resp.json().get("query", {}).get("pages", {})
             for page in pages.values():
@@ -198,7 +200,7 @@ def _try_fetch_wikimedia_sacred_art(clean_prompt: str, reference: str, cached_fi
                 if not is_commercial_wikimedia_license(lic_short):
                     continue
                 if img_url and (height >= 800 or width >= 800) and not img_url.lower().endswith(".svg"):
-                    img_resp = requests.get(img_url, headers={"User-Agent": "BibleReelsBot/1.0 (lucas.r.schmidt@gmail.com)"}, timeout=15)
+                    img_resp = requests.get(img_url, headers={"User-Agent": f"BibleReelsBot/1.0 ({ua_contact})"}, timeout=15)
                     if img_resp.status_code == 200 and len(img_resp.content) > 20000:
                         cached_file.write_bytes(img_resp.content)
                         record_image_provenance(

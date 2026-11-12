@@ -4,7 +4,7 @@ src/web/auth.py
 Sistema de Autenticação e Controle de Acesso para o Bible Reels Studio.
 Compatível com a arquitetura FlowMedia / Buffer Gateway:
 - Contas novas entram como 'pending' (aguardando aprovação).
-- Usuário Admin principal (lucas.r.schmidt@gmail.com) é sempre 'admin' e 'active'.
+- Usuário Admin principal (definido via ADMIN_EMAIL no .env) é sempre 'admin' e 'active'.
 - Hash de senhas seguro via PBKDF2-SHA256 (310.000 iterações).
 - Sessões via cookie HTTP seguro (SameSite=Lax, HttpOnly).
 - Painel para o Admin aprovar/bloquear usuários pendentes.
@@ -24,7 +24,8 @@ from src.utils.logger import get_logger
 
 log = get_logger("web_auth")
 
-ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "lucas.r.schmidt@gmail.com").strip().lower()
+ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "").strip().lower()
+ADMIN_NAME = os.getenv("ADMIN_NAME", "Administrador").strip() or "Administrador"
 SESSION_COOKIE_NAME = "br_session"
 PBKDF2_ITERATIONS = 310_000
 
@@ -43,8 +44,18 @@ def _conn() -> sqlite3.Connection:
     return con
 
 
+def _get_admin_email() -> str:
+    return os.getenv("ADMIN_EMAIL", ADMIN_EMAIL).strip().lower()
+
+
 def init_auth_db() -> None:
     """Cria tabelas de usuários e sessões se não existirem, e inicializa o Admin."""
+    admin_email = _get_admin_email()
+    if not admin_email:
+        raise RuntimeError(
+            "ADMIN_EMAIL não configurado no .env. Defina ADMIN_EMAIL antes de inicializar a autenticação."
+        )
+
     with _conn() as con:
         con.executescript(
             """
@@ -76,19 +87,18 @@ def init_auth_db() -> None:
         con.execute("DELETE FROM sessions WHERE expires_at < ?", (now_iso,))
 
         # Garante Admin principal sempre ativo
-        if ADMIN_EMAIL:
-            row = con.execute("SELECT id, role, status, password_hash FROM users WHERE email = ?", (ADMIN_EMAIL,)).fetchone()
-            if not row:
-                con.execute(
-                    """
-                    INSERT INTO users (email, name, password_hash, role, status, created_at)
-                    VALUES (?, 'Lucas Schmidt', NULL, 'admin', 'active', ?)
-                    """,
-                    (ADMIN_EMAIL, now_iso),
-                )
-                log.info(f"Conta Administradora inicial provisionada: {ADMIN_EMAIL}")
-            else:
-                con.execute("UPDATE users SET role = 'admin', status = 'active' WHERE id = ?", (row["id"],))
+        row = con.execute("SELECT id, role, status, password_hash FROM users WHERE email = ?", (admin_email,)).fetchone()
+        if not row:
+            con.execute(
+                """
+                INSERT INTO users (email, name, password_hash, role, status, created_at)
+                VALUES (?, ?, NULL, 'admin', 'active', ?)
+                """,
+                (admin_email, ADMIN_NAME, now_iso),
+            )
+            log.info(f"Conta Administradora inicial provisionada: {admin_email}")
+        else:
+            con.execute("UPDATE users SET role = 'admin', status = 'active' WHERE id = ?", (row["id"],))
 
 
 def hash_password(password: str) -> str:
@@ -172,7 +182,8 @@ def authenticate_email_password(email: str, password: str) -> tuple[Optional[dic
             return None, "E-mail ou senha inválidos."
 
         # Primeiro acesso do Admin principal sem senha: cadastra senha informada
-        if clean_email == ADMIN_EMAIL and not row["password_hash"]:
+        admin_email = _get_admin_email()
+        if admin_email and clean_email == admin_email and not row["password_hash"]:
             if len(password) < 6:
                 return None, "Para seu primeiro acesso de Administrador, escolha uma senha com pelo menos 6 caracteres."
             new_hash = hash_password(password)
@@ -207,7 +218,8 @@ def register_user(name: str, email: str, password: str) -> tuple[Optional[dict[s
     if len(password) < 6:
         return None, "A senha deve ter no mínimo 6 caracteres."
 
-    is_admin = (clean_email == ADMIN_EMAIL)
+    admin_email = _get_admin_email()
+    is_admin = bool(admin_email and clean_email == admin_email)
     role = "admin" if is_admin else "editor"
     # Qualquer nova conta é pendente exceto o próprio e-mail do Admin
     status = "active" if is_admin else "pending"

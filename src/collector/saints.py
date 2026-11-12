@@ -11,6 +11,7 @@ from datetime import date, datetime
 import hashlib
 import html
 import json
+import os
 from pathlib import Path
 import re
 from typing import Any
@@ -670,7 +671,7 @@ def fetch_saint_image_from_wikimedia(saint_name: str, target_date: date | None =
     d = target_date or date.today()
     date_key = f"{d.month:02d}-{d.day:02d}"
 
-    headers = {"User-Agent": "BibleReelsBot/1.0 (lucas.r.schmidt@gmail.com)"}
+    headers = {"User-Agent": f"BibleReelsBot/1.0 ({os.getenv('ADMIN_EMAIL', 'https://github.com/biblereels')})"}
     api_url = "https://pt.wikipedia.org/w/api.php"
 
     image_url = None
@@ -769,7 +770,7 @@ def fetch_saint_images_from_wikimedia(saint_name: str, max_count: int = 5, targe
     clean_name = saint_name.split("(")[0].strip()
     slug = re.sub(r"[^a-z0-9]+", "_", clean_name.lower()).strip("_")
     without_prefix = re.sub(r"^(São|Santo|Santa|Beato|Beata)\s+", "", clean_name, flags=re.IGNORECASE).strip()
-    headers = {"User-Agent": "BibleReelsBot/1.0 (lucas.r.schmidt@gmail.com)"}
+    headers = {"User-Agent": f"BibleReelsBot/1.0 ({os.getenv('ADMIN_EMAIL', 'https://github.com/biblereels')})"}
 
     # Candidatos ordenados: prioriza títulos estritamente sacros para evitar cidades/municípios
     candidates_pt = [
