@@ -39,10 +39,11 @@ class TestMediaEvolution(unittest.TestCase):
         self.assertEqual(v, "pt-BR-AntonioNeural")
         self.assertEqual(r, "-2%")
 
-    def test_audio_theme_worship_and_categories(self):
-        self.assertIn("worship", AUDIO_THEME_MAP)
-        self.assertIn("worship_bondade_de_deus.mp3", AUDIO_THEME_MAP["worship"])
-        self.assertIn("worship_acaso_nao_sabeis.mp3", AUDIO_THEME_MAP["novena"])
+    def test_audio_theme_categories(self):
+        self.assertNotIn("worship", AUDIO_THEME_MAP)
+        for names in AUDIO_THEME_MAP.values():
+            for name in names:
+                self.assertFalse(name.startswith("worship_"))
 
         # Detect theme
         self.assertEqual(detect_theme(text="Evangelho segundo Mateus"), "gospel")
