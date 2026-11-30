@@ -1,0 +1,49 @@
+[
+  {
+    "id": "jesus",
+    "name": "Jesus",
+    "role": "protagonist",
+    "visual_sheet_en": "1st-century Jewish teacher in a simple cream-beige wool tunic and soft muted blue-slate outer mantle, warm olive skin, shoulder-length dark brown hair, short beard, gentle calm posture",
+    "palette": ["#F2EAD9", "#5C768D", "#6B4E3D"],
+    "jesus_policy_rules": {
+      "hybrid": {
+        "wide_or_medium": "serene stylized figure of Jesus from a respectful mid-to-wide distance, calm dignified expression, cream tunic and muted blue mantle",
+        "close_or_dramatic": "Jesus seen from behind or soft side-silhouette with focus on outstretched hands and radiant warm golden heavenly light breaking through clouds, no frontal facial close-up"
+      },
+      "no_face": {
+        "any": "Jesus seen from behind or glowing backlit silhouette with outstretched calm hands, face never visible"
+      },
+      "visible": {
+        "any": "serene consistent stylized figure of Jesus with cream tunic, muted blue-slate mantle, dark brown shoulder-length hair and short beard"
+      }
+    }
+  },
+  {
+    "id": "pedro",
+    "name": "Pedro",
+    "role": "disciple",
+    "visual_sheet_en": "sturdy 1st-century Galilean fisherman Simon Peter with short curly brown-graying beard, tanned weathered skin, simple terracotta-brown coarse wool tunic tied with hemp rope, sturdy sandals",
+    "palette": ["#9E5B40", "#D6C4A8", "#5C4033"]
+  },
+  {
+    "id": "discipulos",
+    "name": "Discípulos",
+    "role": "group",
+    "visual_sheet_en": "two 1st-century Galilean fishermen disciples in simple coarse linen and wool tunics of ochre, olive-brown and faded indigo with leather sandals",
+    "palette": ["#B98B4E", "#6F644C", "#495B73"]
+  },
+  {
+    "id": "maria",
+    "name": "Maria",
+    "role": "supporting",
+    "visual_sheet_en": "humble 1st-century Jewish young woman in simple cream linen tunic and soft dusty-blue headscarf veil, gentle serene demeanor",
+    "palette": ["#F4EFE6", "#6D88A3", "#8D735B"]
+  },
+  {
+    "id": "davi",
+    "name": "Davi",
+    "role": "supporting",
+    "visual_sheet_en": "1st-millennium BCE young Judean shepherd boy in undyed coarse wool tunic, woven sash, wooden shepherd staff and leather pouch",
+    "palette": ["#E5DEC9", "#7C583C", "#5E6B47"]
+  }
+]

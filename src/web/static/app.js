@@ -11,6 +11,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let selectedPostIds = new Set();
 
   let activeStatus = "all";
+  let activeNiche = "all";
   let activeCategory = "all";
   let activeSort = "newest";
   let searchQuery = "";
@@ -600,6 +601,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     if (s === "novena" || ref.includes("novena")) return "novena";
+    if (s === "story" || s === "place" || s === "como_era") return "story";
     if (s === "saint" || s === "santo" || ref.includes("santo") || ref.includes("santa") || ref.includes("senhora")) return "saint";
     if (s === "gospel" || s === "evangelho" || ref.includes("evangelho")) return "gospel";
     if (s === "prayer" || s === "psalm" || s === "salmo" || s === "oracao" || ref.includes("oração") || ref.includes("oracao") || ref.includes("salmo")) return "prayer";
@@ -614,6 +616,7 @@ document.addEventListener("DOMContentLoaded", () => {
       gospel: "📜 Evangelho",
       scripture: "📖 Escrituras",
       prayer: "🙏 Orações & Salmos",
+      story: "🎬 História 3D / Como Era",
       community: "🤝 Comunidade"
     };
     return map[cat] || "📖 Escrituras";
@@ -622,7 +625,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function updateFilterCounts() {
     const cAll = currentPosts.length;
     let cUnpub = 0, cPub = 0, cReady = 0;
-    let cScript = 0, cGosp = 0, cSaint = 0, cNovena = 0, cPray = 0, cComm = 0;
+    let cScript = 0, cGosp = 0, cSaint = 0, cNovena = 0, cPray = 0, cStory = 0, cComm = 0;
 
     currentPosts.forEach(p => {
       const pub = isPostPublished(p);
@@ -636,6 +639,7 @@ document.addEventListener("DOMContentLoaded", () => {
       else if (cat === "novena") cNovena++;
       else if (cat === "gospel") cGosp++;
       else if (cat === "prayer") cPray++;
+      else if (cat === "story") cStory++;
       else if (cat === "community") cComm++;
       else cScript++;
     });
@@ -654,6 +658,7 @@ document.addEventListener("DOMContentLoaded", () => {
     setT("count-saints", cSaint);
     setT("count-novenas", cNovena);
     setT("count-prayers", cPray);
+    setT("count-stories", cStory);
     setT("count-community", cComm);
   }
 
@@ -668,6 +673,9 @@ document.addEventListener("DOMContentLoaded", () => {
       if (activeStatus === "published" && !isPub) return false;
       if (activeStatus === "unpublished" && isPub) return false;
       if (activeStatus === "ready" && !isReady) return false;
+
+      const pNiche = (p.channel_niche || "catholic").toLowerCase();
+      if (activeNiche !== "all" && pNiche !== activeNiche) return false;
 
       const cat = getPostSourceCategory(p);
       if (activeCategory !== "all" && cat !== activeCategory) return false;
@@ -722,6 +730,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <div class="card-thumb" style="${mediaThumbStyle}" data-click-open="${post.id}">
             <div class="card-top-badges">
               ${isVideo ? '<span class="badge badge-accent">🎥 Vídeo</span>' : '<span class="badge badge-neutral">🖼️ Imagem</span>'}
+              ${(post.channel_niche || 'catholic') === 'gospel' ? '<span class="badge" style="background:rgba(16,185,129,0.2);color:#34d399;border:1px solid rgba(16,185,129,0.4)">✝️ Gospel</span>' : '<span class="badge" style="background:rgba(59,130,246,0.2);color:#60a5fa;border:1px solid rgba(59,130,246,0.4)">🕊️ Católico</span>'}
               ${isPub ? '<span class="badge badge-success">✓ Publicado</span>' : '<span class="badge badge-warn">⏳ Pendente</span>'}
             </div>
             <p class="card-quote">“${escapeHtml(text)}”</p>
@@ -1147,10 +1156,18 @@ document.addEventListener("DOMContentLoaded", () => {
         openSaintModal();
       } else if (type === "novena") {
         triggerAction("/api/actions/novena", { make_video: true }, null, "Post do Dia da Novena Litúrgica em geração...");
+      } else if (type === "gospel_devotional") {
+        triggerAction("/api/actions/gospel-devotional", { slot: "morning", make_video: true }, null, "Gerando Café com Deus (Gospel)...");
       } else if (type === "prayer") {
         triggerAction("/api/actions/prayer", { source: "prayer", make_video: true }, null, "Oração Clássica em geração...");
+      } else if (type === "mercy") {
+        triggerAction("/api/actions/prayer", { source: "mercy", make_video: true }, null, "Hora da Misericórdia (15h) em geração...");
       } else if (type === "psalm") {
         triggerAction("/api/actions/prayer", { source: "psalm", make_video: true }, null, "Salmo do Dia em geração...");
+      } else if (type === "story") {
+        triggerAction("/api/actions/story", { mode: "story" }, null, "Gerando História Bíblica 3D para revisão...");
+      } else if (type === "place") {
+        triggerAction("/api/actions/story", { mode: "place" }, null, "Gerando reconstrução 'Como Era na Bíblia' para revisão...");
       } else {
         // Disparar coleta e processamento direto para o tipo escolhido
         triggerAction("/api/actions/collect", {
@@ -1398,6 +1415,16 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       renderPosts();
       switchView("content");
+    });
+  });
+
+  // Content Filters: Niche Tabs (Católico vs Gospel)
+  document.querySelectorAll("#content-niche-tabs .status-tab").forEach(tab => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll("#content-niche-tabs .status-tab").forEach(t => t.classList.remove("active"));
+      tab.classList.add("active");
+      activeNiche = tab.dataset.niche || "all";
+      renderPosts();
     });
   });
 

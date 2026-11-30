@@ -31,11 +31,11 @@ VIDEO_DURATION_SAINT: int = int(os.getenv("VIDEO_DURATION_SAINT", "68"))
 ENABLE_AUDIO_CTA: bool = os.getenv("ENABLE_AUDIO_CTA", "true").lower() in ("true", "1", "yes")
 CTA_VERSE_TEXT: str = os.getenv(
     "CTA_VERSE_TEXT",
-    "Escreva Amém e coloque o seu pedido de oração nos comentários. Compartilhe com quem você ama e siga para a bênção diária."
+    "Qual palavra mais falou ao seu coração hoje? Comente abaixo, compartilhe com quem você ama e siga o perfil para a bênção diária."
 )
 CTA_SAINT_TEXT: str = os.getenv(
     "CTA_SAINT_TEXT",
-    "Escreva nos comentários quem você coloca em oração hoje. Deixe seu Amém, compartilhe esta bênção e siga nossa página."
+    "Peça a intercessão deste Santo escrevendo sua intenção nos comentários, e siga nosso perfil para conhecer o Santo de cada dia."
 )
 INSTAGRAM_ACCESS_TOKEN: str = os.getenv("INSTAGRAM_ACCESS_TOKEN", "")
 INSTAGRAM_ACCOUNT_ID: str = os.getenv("INSTAGRAM_ACCOUNT_ID", "")
@@ -60,6 +60,12 @@ LOG_FILE: Path = ROOT_DIR / os.getenv("LOG_FILE", "logs/bible_reels.log")
 BUFFER_GATEWAY_URL: str = os.getenv('BUFFER_GATEWAY_URL', 'http://localhost:8090').rstrip('/')
 BUFFER_GATEWAY_API_KEY: str = os.getenv('BUFFER_GATEWAY_API_KEY', 'gateway_secret_token_123')
 BUFFER_GATEWAY_PROFILE: str = os.getenv('BUFFER_GATEWAY_PROFILE', 'bible-reels')
+BUFFER_GATEWAY_PROFILE_GOSPEL: str = os.getenv('BUFFER_GATEWAY_PROFILE_GOSPEL', 'palavraegraca-tv')
+
+# Multi-canal Buffer & YouTube Live Gospel
+BUFFER_GOSPEL_CHANNEL_IDS: list[str] = [c.strip() for c in os.getenv("BUFFER_GOSPEL_CHANNEL_IDS", "").split(",") if c.strip()]
+YOUTUBE_GOSPEL_STREAM_KEY_169: str = os.getenv("YOUTUBE_GOSPEL_STREAM_KEY_169", os.getenv("YOUTUBE_GOSPEL_STREAM_KEY", "")).strip()
+YOUTUBE_GOSPEL_STREAM_KEY_916: str = os.getenv("YOUTUBE_GOSPEL_STREAM_KEY_916", "").strip()
 
 # Provedores de Imagem FLUX (Cascata: Cloudflare -> HuggingFace -> Pollinations -> Wikimedia/Pexels -> Unsplash)
 CLOUDFLARE_ACCOUNT_ID: str = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
@@ -81,3 +87,20 @@ COMMENT_CRISIS_AUTO_REPLY: bool = os.getenv("COMMENT_CRISIS_AUTO_REPLY", "false"
 # Transparência de IA e provedor TTS
 AI_CONTENT_DISCLOSURE: bool = os.getenv("AI_CONTENT_DISCLOSURE", "true").lower() in ("true", "1", "yes")
 TTS_PROVIDER: str = os.getenv("TTS_PROVIDER", "edge_tts").strip().lower()
+GOOGLE_TTS_API_KEY: str = os.getenv("GOOGLE_TTS_API_KEY", "").strip()
+GOOGLE_TTS_VOICE_TYPE: str = os.getenv("GOOGLE_TTS_VOICE_TYPE", "neural2").strip().lower()
+NARRATOR_STYLE: str = os.getenv("NARRATOR_STYLE", "mascot").strip().lower()
+
+# Animação em tela cheia (Híbrido: HF ZeroGPU I2V + 2.5D Vivo CPU)
+ENABLE_FULL_SCENE_ANIMATION: bool = os.getenv("ENABLE_FULL_SCENE_ANIMATION", "true").lower() in ("true", "1", "yes")
+ENABLE_AI_I2V: bool = os.getenv("ENABLE_AI_I2V", "true").lower() in ("true", "1", "yes")
+AI_I2V_MAX_CLIPS_PER_VIDEO: int = int(os.getenv("AI_I2V_MAX_CLIPS_PER_VIDEO", "3"))
+AI_I2V_TIMEOUT_SEC: int = int(os.getenv("AI_I2V_TIMEOUT_SEC", "95"))
+AVATAR_PRESENTATION_MODE: str = os.getenv("AVATAR_PRESENTATION_MODE", "integrated").strip().lower()
+
+# Histórias Bíblicas Animadas & Reconstrução Histórica de Locais
+STORY_STYLE: str = os.getenv("STORY_STYLE", "3d_animated").strip().lower()
+STORY_IMAGE_PROVIDER: str = os.getenv("STORY_IMAGE_PROVIDER", "cloudflare").strip().lower()
+STORY_MAX_SCENES: int = int(os.getenv("STORY_MAX_SCENES", "6"))
+STORY_SECONDS_PER_SCENE: int = int(os.getenv("STORY_SECONDS_PER_SCENE", "8"))
+STORY_JESUS_POLICY: str = os.getenv("STORY_JESUS_POLICY", "hybrid").strip().lower()

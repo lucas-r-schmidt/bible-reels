@@ -133,3 +133,110 @@ def test_all_quotes_and_saints_have_source_and_license():
     for key, item in saints.items():
         assert item.get("source", "").strip(), f"Sem source em santo {key}"
         assert item.get("license", "").strip(), f"Sem license em santo {key}"
+
+    frases_santos = json.loads(Path("data/quotes/frases_santos.json").read_text(encoding="utf-8"))
+    assert len(oracoes) >= 40
+    assert len(frases_santos) >= 30
+    for item in frases_santos:
+        assert item.get("title", "").strip()
+        assert item.get("text", "").strip()
+        assert item.get("source", "").strip()
+        assert item.get("license", "").strip()
+        assert item.get("author", "").strip().lower() not in forbidden_authors
+
+
+def test_classic_prayers_recycle_when_catalog_exhausted(tmp_path):
+    from src.collector.local_quotes import collect_classic_prayers, load_classic_prayers
+    from src.processor.db_manager import DBManager
+
+    db = DBManager(tmp_path / "test_prayers.db")
+    try:
+        prayers = load_classic_prayers()
+        # Simula que todas as 40 orações já foram usadas no banco
+        for idx, item in enumerate(prayers, start=1):
+            ref = item["title"]
+            text = item["text"].strip()
+            import hashlib
+            h = hashlib.sha256(f"prayer_{ref}_{text[:50]}".strip().lower().encode("utf-8")).hexdigest()
+            db.insert_verse(source="prayer", reference=ref, text=text, content_hash=h, translation=item["author"])
+
+        # Mesmo após esgotar 100% do catálogo, deve reciclar a menos recente com novo hash de ciclo
+        recycled = collect_classic_prayers(db, count=1)
+        assert len(recycled) == 1
+        assert recycled[0]["reference"] == prayers[0]["title"]
+    finally:
+        db.close()
+
+
+def test_evening_schedule_and_ai_wisdom_collectors(tmp_path):
+    from main import _resolve_evening_source
+    from src.collector.local_quotes import collect_ai_evening_prayer, collect_saint_wisdom_or_motivation
+    from src.processor.db_manager import DBManager
+
+    # Grade semanal devocional (19:30): prioriza a devoção diária
+    assert _resolve_evening_source(date(2026, 11, 23)) == "devotional"
+    assert _resolve_evening_source(date(2026, 11, 24)) == "devotional"
+    assert _resolve_evening_source(date(2026, 11, 25)) == "devotional"
+
+    db = DBManager(tmp_path / "test_evening.db")
+    try:
+        wisdom = collect_saint_wisdom_or_motivation(db, count=1)
+        assert len(wisdom) == 1
+        assert wisdom[0]["source"] == "prayer"
+
+        fallback_ai = collect_ai_evening_prayer(db, allow_network=False)
+        assert len(fallback_ai) == 1
+        assert fallback_ai[0]["source"] == "prayer"
+
+        fake_groq = MagicMock(status_code=200)
+        fake_groq.json.return_value = {
+            "choices": [{
+                "message": {
+                    "content": (
+                        "Senhor Deus de infinita bondade, acalmai nesta noite o meu coração e silenciai toda ansiedade. "
+                        "Coloco diante do vosso altar minha família, meus projetos e todas as lutas que hoje enfrentei. "
+                        "Enviai vossos anjos para guardar o meu lar e renovai minhas forças enquanto descanso em vossa presença. "
+                        "Que amanhã eu acorde cheio de fé, esperança e serenidade para cumprir vossa vontade. Amém."
+                    )
+                }
+            }]
+        }
+        with patch("config.settings.GROQ_API_KEY", "test-key"), patch("requests.post", return_value=fake_groq):
+            ai_res = collect_ai_evening_prayer(db, allow_network=True)
+            assert len(ai_res) == 1
+            assert ai_res[0]["text"].endswith("Amém.")
+    finally:
+        db.close()
+
+
+def test_public_domain_classics_and_castelo_forte(tmp_path):
+    from src.collector.local_quotes import load_public_domain_classics, collect_classic_devotional
+    from src.processor.ai_formatter import format_classic_devotional_post
+    from src.processor.db_manager import DBManager
+
+    classics = load_public_domain_classics()
+    assert len(classics) >= 5
+    for c in classics:
+        assert "author" in c
+        assert "work" in c
+        assert "bible_ref" in c
+        assert "quote" in c
+        assert "hook_seed" in c
+
+    db = DBManager(tmp_path / "test_classics.db")
+    try:
+        item = collect_classic_devotional(db, theme="castelo_forte")
+        assert item is not None
+        assert "Lutero" in item["author"]
+        assert item["source"] == "classic"
+        assert item["id"] > 0
+
+        # Formatação em 3 atos
+        formatted = format_classic_devotional_post(item)
+        assert "hook_title" in formatted
+        assert len(formatted["hook_title"]) <= 38
+        assert "Salvar" in formatted["caption"] or "salve" in formatted["caption"]
+        assert "formatted_text" in formatted
+    finally:
+        db.close()
+

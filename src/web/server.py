@@ -44,6 +44,8 @@ from src.publisher.postproxy import PostproxyPublisher, publish_via_postproxy
 from src.publisher.webhook import publish_via_webhook
 from src.publisher.instagram_direct import publish_via_instagram_direct
 from src.publisher.tiktok_direct import publish_via_tiktok_direct, is_tiktok_authenticated
+from src.publisher.tiktok import publish_via_tiktok
+from src.publisher.social_publisher import publish_via_social_publisher
 from src.utils.logger import get_logger
 from src.web.auth import (
     ADMIN_EMAIL,
@@ -366,6 +368,47 @@ class BibleReelsHandler(SimpleHTTPRequestHandler):
             self._send_json({"users": list_users()})
             return
 
+        if path == "/api/live/status":
+            canonical_dir = ROOT_DIR / "output" / "live_stream" / "canonical_hours"
+            gospel_meta = {}
+            saint_meta = {}
+            if (canonical_dir / "gospel_metadata.json").exists():
+                try:
+                    gospel_meta = json.loads((canonical_dir / "gospel_metadata.json").read_text(encoding="utf-8"))
+                except Exception:
+                    pass
+            if (canonical_dir / "saint_metadata.json").exists():
+                try:
+                    saint_meta = json.loads((canonical_dir / "saint_metadata.json").read_text(encoding="utf-8"))
+                except Exception:
+                    pass
+
+            now = datetime.now()
+            next_hour = None
+            for h in (6, 12, 15, 18, 21):
+                if h > now.hour:
+                    next_hour = f"{h:02d}:00"
+                    break
+            if not next_hour:
+                next_hour = "06:00 (amanhã)"
+
+            self._send_json({
+                "success": True,
+                "current_time": now.strftime("%H:%M:%S"),
+                "today": date.today().isoformat(),
+                "gospel_today": gospel_meta,
+                "saint_today": saint_meta,
+                "next_canonical_hour": next_hour,
+                "slots": [
+                    {"time": "06:00", "name": "Laudes & Ângelus da Manhã", "content": gospel_meta.get("reference", "Evangelho do Dia")},
+                    {"time": "12:00", "name": "Hora Sexta & Ângelus do Meio-Dia", "content": saint_meta.get("name", "Santo do Dia")},
+                    {"time": "15:00", "name": "Hora da Misericórdia", "content": "Terço e Oração da Misericórdia"},
+                    {"time": "18:00", "name": "Hora da Ave-Maria (Vésperas)", "content": "Ave-Maria & Agradecimento"},
+                    {"time": "21:00", "name": "Completas & Oração da Noite", "content": "Salmo 91 e Proteção do Lar"},
+                ]
+            })
+            return
+
         db = DBManager(DB_PATH)
         try:
             if path == "/api/stats":
@@ -416,6 +459,7 @@ class BibleReelsHandler(SimpleHTTPRequestHandler):
                 limit = int(params.get("limit", ["100"])[0])
                 status_filter = params.get("status", ["all"])[0].lower()
                 type_filter = params.get("type", ["all"])[0].lower()
+                niche_filter = params.get("niche", ["all"])[0].lower()
                 post_id_param = params.get("id", [None])[0]
 
                 query = """
@@ -434,6 +478,11 @@ class BibleReelsHandler(SimpleHTTPRequestHandler):
                         where_clauses.append("p.status != 'published'")
                     elif status_filter in ("published", "publicados"):
                         where_clauses.append("p.status = 'published'")
+
+                    if niche_filter in ("catholic", "catolico"):
+                        where_clauses.append("COALESCE(p.channel_niche, 'catholic') = 'catholic'")
+                    elif niche_filter in ("gospel", "evangelico"):
+                        where_clauses.append("p.channel_niche = 'gospel'")
 
                     if type_filter in ("scripture", "scriptures", "bible", "versiculo", "versiculos"):
                         where_clauses.append("v.source IN ('bible', 'bible_api', 'quotes', 'local_quotes')")
@@ -794,6 +843,35 @@ class BibleReelsHandler(SimpleHTTPRequestHandler):
                             self._send_json({"success": False, "error": "Falha ao gerar post de oração/salmo."}, status=500)
                         return
 
+                    if source in ("story", "historia", "place", "como_era"):
+                        from main import run_story_pipeline
+                        s_mode = "place" if source in ("place", "como_era") else "story"
+                        try:
+                            pid = run_story_pipeline(
+                                mode=s_mode,
+                                passage=data.get("passage"),
+                                place_id=data.get("place_id"),
+                                style=data.get("style"),
+                                publisher=pub,
+                                make_video=True,
+                                dispatch=False,
+                            )
+                        except RuntimeError as exc:
+                            err_msg = str(exc)
+                            st = 429 if ("429" in err_msg or "cota" in err_msg.lower()) else 502
+                            self._send_json({"success": False, "error": err_msg}, status=st)
+                            return
+                        if pid:
+                            self._send_json({
+                                "success": True,
+                                "post_id": pid,
+                                "message": f"Rascunho #{pid} ({s_mode}) gerado para revisão humana!",
+                                "rendered_post_ids": [pid],
+                            })
+                        else:
+                            self._send_json({"success": False, "error": f"Falha ao gerar história ({s_mode})."}, status=500)
+                        return
+
                     collected = step_collect(db, source=source, count=count, theme=theme)
                     post_ids = step_process(db, limit=count, publisher=pub, theme=theme, source=source if source != "both" else None)
                     rendered = []
@@ -992,6 +1070,25 @@ class BibleReelsHandler(SimpleHTTPRequestHandler):
                     self._send_json({"success": False, "error": "Nenhuma novena litúrgica ativa encontrada para hoje."}, status=400)
                 return
 
+            if path == "/api/actions/gospel-devotional":
+                slot = data.get("slot", "morning")
+                theme = data.get("theme", None)
+                pub = data.get("publisher") or DEFAULT_PUBLISHER
+                make_video = bool(data.get("make_video", True))
+                from main import run_gospel_pipeline
+                pid = run_gospel_pipeline(slot=slot, theme=theme, publisher=pub, make_video=make_video, dispatch=False)
+                if pid:
+                    self._send_json({
+                        "success": True,
+                        "post_id": pid,
+                        "message": f"Devocional Gospel ({slot.upper()}) gerado com sucesso! Post #{pid}",
+                        "video_url": f"/media/videos/post_{pid:04d}.mp4" if make_video else None,
+                        "image_url": f"/media/images/post_{pid:04d}.png"
+                    })
+                else:
+                    self._send_json({"success": False, "error": "Falha ao gerar devocional Gospel."}, status=500)
+                return
+
             if path == "/api/actions/prayer":
                 pub = data.get("publisher") or DEFAULT_PUBLISHER
                 make_video = bool(data.get("make_video", True))
@@ -1008,6 +1105,40 @@ class BibleReelsHandler(SimpleHTTPRequestHandler):
                     })
                 else:
                     self._send_json({"success": False, "error": f"Falha ao gerar post para {source_kind}."}, status=500)
+                return
+
+            if path == "/api/actions/story":
+                pub = data.get("publisher") or DEFAULT_PUBLISHER
+                mode_kind = data.get("mode") or "story"
+                passage = data.get("passage")
+                place_id = data.get("place_id")
+                style = data.get("style")
+                from main import run_story_pipeline
+                try:
+                    pid = run_story_pipeline(
+                        mode=mode_kind,
+                        passage=passage,
+                        place_id=place_id,
+                        style=style,
+                        publisher=pub,
+                        make_video=True,
+                        dispatch=False,
+                    )
+                except RuntimeError as exc:
+                    err_msg = str(exc)
+                    st = 429 if ("429" in err_msg or "cota" in err_msg.lower()) else 502
+                    self._send_json({"success": False, "error": err_msg}, status=st)
+                    return
+                if pid:
+                    self._send_json({
+                        "success": True,
+                        "post_id": pid,
+                        "message": f"Post #{pid} ({mode_kind}) gerado! Revise o vídeo e a legenda antes de publicar.",
+                        "video_url": f"/media/stories/post_{pid:04d}/post_{pid:04d}.mp4",
+                        "image_url": f"/media/stories/post_{pid:04d}/post_{pid:04d}_contact_sheet.png",
+                    })
+                else:
+                    self._send_json({"success": False, "error": f"Falha ao gerar história ({mode_kind})."}, status=500)
                 return
 
             if path == "/api/actions/carousel":
@@ -1267,17 +1398,14 @@ class BibleReelsHandler(SimpleHTTPRequestHandler):
                     elif plat in ("instagram", "instagram_direct", "instagrapi"):
                         success = publish_via_instagram_direct(post)
                     elif plat in ("tiktok", "tiktok_official"):
-                        from src.publisher.tiktok import publish_via_tiktok
                         success = publish_via_tiktok(post)
                     elif plat == "tiktok_direct":
                         success = publish_via_tiktok_direct(post)
                     elif plat in ("buffer", "buffer_api"):
-                        from src.publisher.buffer_api import publish_via_buffer
                         success = publish_via_buffer(post)
                     elif plat == "postproxy":
                         success = publish_via_postproxy(post)
                     elif plat in ("social_publisher", "social", "hub"):
-                        from src.publisher.social_publisher import publish_via_social_publisher
                         success = publish_via_social_publisher(post)
                     else:
                         success = publish_via_webhook(post)
@@ -1321,21 +1449,18 @@ class BibleReelsHandler(SimpleHTTPRequestHandler):
                     success = publish_via_instagram_direct(post)
                     target_name = "Instagram Direto"
                 elif pub in ("tiktok", "tiktok_official"):
-                    from src.publisher.tiktok import publish_via_tiktok
                     success = publish_via_tiktok(post)
                     target_name = "TikTok Oficial (API v2)"
                 elif pub == "tiktok_direct":
                     success = publish_via_tiktok_direct(post)
                     target_name = "TikTok Direto (Playwright)"
                 elif pub in ("buffer", "buffer_api"):
-                    from src.publisher.buffer_api import publish_via_buffer
                     success = publish_via_buffer(post)
                     target_name = "Buffer API (direto)"
                 elif pub == "postproxy":
                     success = publish_via_postproxy(post)
                     target_name = "Postproxy"
                 elif pub in ("social_publisher", "social", "hub"):
-                    from src.publisher.social_publisher import publish_via_social_publisher
                     success = publish_via_social_publisher(post)
                     target_name = "Social Publisher Hub (:8000)"
                 else:

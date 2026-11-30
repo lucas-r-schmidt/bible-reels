@@ -1,0 +1,16 @@
+[Unit]
+Description=Bible Reels 24/7 Devotional Live Streamer
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/bible-reels
+ExecStart=/home/ubuntu/bible-reels/.venv/bin/python /home/ubuntu/bible-reels/scripts/live_streamer.py
+Restart=always
+RestartSec=5
+StandardOutput=append:/var/log/bible-reels-live.log
+StandardError=append:/var/log/bible-reels-live.log
+
+[Install]
+WantedBy=multi-user.target

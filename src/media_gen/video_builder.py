@@ -26,20 +26,33 @@ AUDIO_THEME_MAP: dict[str, list[str]] = {
         "violoncelo_devocional_bach.mp3"
     ],
     "psalm": [
-        "harpa_flauta_sagrada.mp3", "piano_gymnopedie.mp3", "cordas_bach_air.mp3",
-        "violoncelo_devocional_bach.mp3"
+        "harpa_flauta_sagrada.mp3", "cordas_bach_air.mp3", "violoncelo_devocional_bach.mp3"
     ],
     "prayer": [
-        "cordas_bach_air.mp3", "harpa_flauta_sagrada.mp3", "piano_moonlight.mp3",
-        "background_peaceful.mp3"
+        "cordas_bach_air.mp3", "harpa_flauta_sagrada.mp3", "violoncelo_devocional_bach.mp3"
     ],
     "gospel": [
         "orquestral_canon_pachelbel.mp3", "piano_clair_de_lune.mp3", "cordas_bach_air.mp3",
-        "background_peaceful.mp3"
+        "piano_nocturne.mp3"
+    ],
+    "gospel_morning": [
+        "orquestral_canon_pachelbel.mp3", "piano_nocturne.mp3", "cordas_bach_air.mp3"
+    ],
+    "gospel_midday": [
+        "piano_nocturne.mp3", "cordas_bach_air.mp3", "orquestral_canon_pachelbel.mp3"
+    ],
+    "gospel_evening": [
+        "piano_clair_de_lune.mp3", "violoncelo_devocional_bach.mp3", "harpa_flauta_sagrada.mp3"
     ],
     "faith": [
         "orquestral_canon_pachelbel.mp3", "piano_clair_de_lune.mp3", "cordas_bach_air.mp3",
-        "background_peaceful.mp3"
+        "piano_nocturne.mp3"
+    ],
+    "castelo_forte": [
+        "orquestral_canon_pachelbel.mp3", "violoncelo_devocional_bach.mp3", "cordas_bach_air.mp3"
+    ],
+    "classic": [
+        "cordas_bach_air.mp3", "piano_nocturne.mp3", "violoncelo_devocional_bach.mp3", "harpa_flauta_sagrada.mp3"
     ],
     "novena": [
         "canto_gregoriano.mp3", "cordas_bach_air.mp3", "harpa_flauta_sagrada.mp3"
@@ -54,6 +67,10 @@ def detect_theme(text: str = "", path: str = "") -> str:
         return "saint"
     if any(k in combined for k in ("novena", "campanha")):
         return "novena"
+    if any(k in combined for k in ("cafe com deus", "café com deus", "gospel_morning")):
+        return "gospel_morning"
+    if any(k in combined for k in ("gospel_evening", "palavra matinal")):
+        return "gospel_evening"
     if any(k in combined for k in ("salmo", "psalm")):
         return "psalm"
     if any(k in combined for k in ("evangelho", "gospel")):
@@ -194,35 +211,56 @@ def _build_video_ffmpeg(
     tts_audio: Path | None,
     bg_music: Path | None,
     subtitles_file: Path | None = None,
-    theme: str = ""
+    theme: str = "",
+    avatar_timeline: Path | None = None,
 ) -> bool:
-    """Renderiza vídeo dinâmico com efeito Ken Burns, legendas dinâmicas ASS e mixagem via FFmpeg CLI."""
+    """Renderiza vídeo dinâmico com efeito Ken Burns, avatar opcional, legendas dinâmicas ASS e mixagem via FFmpeg CLI."""
     total_frames = max(24, int(dur * 24))
     zoom_step = 0.10 / total_frames
 
     # Ken Burns filter: zoom suave contínuo em direção ao centro + color grade litúrgico
-    video_filter = (
+    base_video_filter = (
         f"zoompan=z='min(zoom+{zoom_step:.6f},1.10)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
         f"d=1:s=1080x1920:fps=24,eq=contrast=1.06:brightness=0.01:saturation=1.10"
     )
 
     sub_filter = _format_subtitles_filter(subtitles_file)
-    if sub_filter:
-        video_filter = f"{video_filter},{sub_filter}"
+    has_avatar = bool(avatar_timeline and Path(avatar_timeline).is_file())
+    if has_avatar:
+        video_chain = (
+            f"[0:v]{base_video_filter}[vbase];"
+            f"[1:v]scale=220:220:flags=lanczos[av];"
+            f"[vbase][av]overlay=48:1060:shortest=1"
+        )
+        if sub_filter:
+            video_chain += f"[vov];[vov]{sub_filter}[vout]"
+        else:
+            video_chain += "[vout]"
+    else:
+        video_chain = f"[0:v]{base_video_filter}"
+        if sub_filter:
+            video_chain += f",{sub_filter}"
+        video_chain += "[vout]"
 
+    inputs = ["-loop", "1", "-i", str(image_path)]
+    if has_avatar:
+        inputs.extend(["-f", "concat", "-safe", "0", "-i", str(avatar_timeline)])
+
+    audio_offset = 2 if has_avatar else 1
     fade_start = max(1, dur - 2)
 
     try:
         if tts_audio and Path(tts_audio).is_file() and bg_music and Path(bg_music).is_file():
-            audio_filter = _build_audio_ducking_filter(vocal_idx=1, bg_idx=2, fade_start=fade_start, theme=theme)
+            audio_filter = _build_audio_ducking_filter(
+                vocal_idx=audio_offset, bg_idx=audio_offset + 1, fade_start=fade_start, theme=theme
+            )
             cmd = [
-                "ffmpeg", "-y", "-loop", "1",
-                "-i", str(image_path),
+                "ffmpeg", "-y",
+                *inputs,
                 "-i", str(tts_audio),
                 "-i", str(bg_music),
                 "-filter_complex",
-                f"[0:v]{video_filter}[vout];"
-                f"{audio_filter}",
+                f"{video_chain};{audio_filter}",
                 "-map", "[vout]",
                 "-map", "[aout]",
                 "-c:v", "libx264", "-pix_fmt", "yuv420p",
@@ -232,11 +270,11 @@ def _build_video_ffmpeg(
             ]
         elif tts_audio and Path(tts_audio).is_file():
             cmd = [
-                "ffmpeg", "-y", "-loop", "1",
-                "-i", str(image_path),
+                "ffmpeg", "-y",
+                *inputs,
                 "-i", str(tts_audio),
                 "-filter_complex",
-                f"[0:v]{video_filter}[vout];[1:a]volume=1.0[aout]",
+                f"{video_chain};[{audio_offset}:a]volume=1.0[aout]",
                 "-map", "[vout]",
                 "-map", "[aout]",
                 "-c:v", "libx264", "-pix_fmt", "yuv420p",
@@ -246,12 +284,12 @@ def _build_video_ffmpeg(
             ]
         elif bg_music and Path(bg_music).is_file():
             cmd = [
-                "ffmpeg", "-y", "-loop", "1",
-                "-i", str(image_path),
+                "ffmpeg", "-y",
+                *inputs,
                 "-i", str(bg_music),
                 "-filter_complex",
-                f"[0:v]{video_filter}[vout];"
-                f"[1:a]volume=0.95,afade=t=out:st={fade_start}:d=2[aout]",
+                f"{video_chain};"
+                f"[{audio_offset}:a]volume=0.95,afade=t=out:st={fade_start}:d=2[aout]",
                 "-map", "[vout]",
                 "-map", "[aout]",
                 "-c:v", "libx264", "-pix_fmt", "yuv420p",
@@ -261,9 +299,9 @@ def _build_video_ffmpeg(
             ]
         else:
             cmd = [
-                "ffmpeg", "-y", "-loop", "1",
-                "-i", str(image_path),
-                "-filter_complex", f"[0:v]{video_filter}[vout]",
+                "ffmpeg", "-y",
+                *inputs,
+                "-filter_complex", f"{video_chain}",
                 "-map", "[vout]",
                 "-c:v", "libx264", "-pix_fmt", "yuv420p",
                 "-t", str(dur),
@@ -285,14 +323,19 @@ def _build_multislide_video_ffmpeg(
     tts_audio: Path | None,
     bg_music: Path | None,
     subtitles_file: Path | None = None,
-    theme: str = ""
+    theme: str = "",
+    avatar_timeline: Path | None = None,
 ) -> bool:
-    """Renderiza vídeo sequencial multi-cena (Ken Burns em cada lâmina + mixagem + legendas ASS) via FFmpeg CLI."""
+    """Renderiza vídeo sequencial multi-cena (Ken Burns em cada lâmina + avatar opcional + mixagem + legendas ASS) via FFmpeg CLI."""
     n = len(slides)
     if n == 0:
         return False
+
     if n == 1:
-        return _build_video_ffmpeg(slides[0], out_file, dur, tts_audio, bg_music, subtitles_file=subtitles_file, theme=theme)
+        return _build_video_ffmpeg(
+            slides[0], out_file, dur, tts_audio, bg_music,
+            subtitles_file=subtitles_file, theme=theme, avatar_timeline=avatar_timeline,
+        )
 
     dur_each = dur / n
     fps = 24
@@ -302,6 +345,10 @@ def _build_multislide_video_ffmpeg(
     inputs = []
     for s in slides:
         inputs.extend(["-loop", "1", "-t", f"{dur_each:.2f}", "-i", str(s)])
+
+    has_avatar = bool(avatar_timeline and Path(avatar_timeline).is_file())
+    if has_avatar:
+        inputs.extend(["-f", "concat", "-safe", "0", "-i", str(avatar_timeline)])
 
     if tts_audio and Path(tts_audio).is_file():
         inputs.extend(["-i", str(tts_audio)])
@@ -330,19 +377,26 @@ def _build_multislide_video_ffmpeg(
     concat_str = "".join(concat_inputs) + f"concat=n={n}:v=1:a=0[vconcat]"
     filters.append(concat_str)
 
+    if has_avatar:
+        filters.append(f"[{n}:v]scale=220:220:flags=lanczos[av];[vconcat][av]overlay=48:1060:shortest=1[vwithav]")
+        v_cur = "[vwithav]"
+    else:
+        v_cur = "[vconcat]"
+
     sub_filter = _format_subtitles_filter(subtitles_file)
     if sub_filter:
-        filters.append(f"[vconcat]{sub_filter}[vout]")
+        filters.append(f"{v_cur}{sub_filter}[vout]")
         map_video = "[vout]"
     else:
-        map_video = "[vconcat]"
+        map_video = v_cur
 
     fade_start = max(1, dur - 2)
     has_tts = tts_audio and Path(tts_audio).is_file()
     has_bg = bg_music and Path(bg_music).is_file()
 
-    audio_idx_tts = n if has_tts else None
-    audio_idx_bg = (n + 1 if has_tts else n) if has_bg else None
+    audio_base_idx = n + (1 if has_avatar else 0)
+    audio_idx_tts = audio_base_idx if has_tts else None
+    audio_idx_bg = (audio_base_idx + 1 if has_tts else audio_base_idx) if has_bg else None
 
     if has_tts and has_bg:
         duck_filter = _build_audio_ducking_filter(vocal_idx=audio_idx_tts, bg_idx=audio_idx_bg, fade_start=fade_start, theme=theme)
@@ -380,6 +434,257 @@ def _build_multislide_video_ffmpeg(
             log.warning(f"FFmpeg multi-slide falhou ({res.stderr[:250]}).")
     except Exception as exc:
         log.warning(f"Erro no FFmpeg multi-slide: {exc}")
+
+    return False
+
+
+def _get_media_duration(media_path: Path) -> float:
+    """Retorna duração em segundos de um arquivo de mídia via ffprobe."""
+    try:
+        out = subprocess.check_output(
+            [
+                "ffprobe", "-v", "error",
+                "-show_entries", "format=duration",
+                "-of", "default=noprint_wrappers=1:nokey=1",
+                str(media_path),
+            ],
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=10,
+        ).strip()
+        return float(out)
+    except Exception:
+        return 0.0
+
+
+def _build_animated_scene_video_ffmpeg(
+    scene_assets: list[dict],
+    out_file: Path,
+    dur: int,
+    tts_audio: Path | None,
+    bg_music: Path | None,
+    subtitles_file: Path | None = None,
+    theme: str = "",
+    avatar_timeline: Path | None = None,
+    presentation_mode: str = "integrated",
+    particles_overlay: Path | None = None,
+    hud_intro: Path | None = None,
+    hud_footer: Path | None = None,
+) -> bool:
+    """
+    Renderiza vídeo 100% animado em tela cheia (9:16 1080x1920):
+    - Combina clipes AI Image-to-Video (ping-pong suave) e cenas 2.5D com 6 coreografias de câmera.
+    - Encadeia cenas com transições cinematográficas `xfade`.
+    - Compõe partículas douradas + raios celestiais (`blend=screen`).
+    - Sobrepõe apresentador integrado (Frei Lucas recortado no modo mascot) e HUD RGBA nítido.
+    """
+    import math
+
+    n = len(scene_assets)
+    if n == 0:
+        return False
+
+    fps = 24
+    xfade_dur = 0.6 if (n > 1 and dur >= 6) else 0.0
+    dur_each = dur / float(n)
+    seg_dur = dur_each + xfade_dur
+    frames_seg = max(24, int(math.ceil(seg_dur * fps)) + 4)
+
+    inputs: list[str] = []
+    filters: list[str] = []
+
+    for i, asset in enumerate(scene_assets):
+        a_path = Path(asset["path"])
+        a_type = asset.get("type", "image")
+        motion = asset.get("motion", "zoom_in")
+
+        if a_type == "video" and a_path.is_file():
+            inputs.extend(["-i", str(a_path)])
+            clip_dur = max(1.0, _get_media_duration(a_path))
+            slow = min(1.55, max(1.15, seg_dur / max(2.0 * clip_dur, 0.1)))
+            pass_dur = clip_dur * slow
+            pp_dur = 2.0 * pass_dur
+
+            if pass_dur >= seg_dur + 0.2:
+                chain = (
+                    f"[{i}:v]setpts={slow:.3f}*(PTS-STARTPTS),fps={fps},"
+                    f"scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
+                    f"eq=contrast=1.05:brightness=0.01:saturation=1.08,"
+                    f"tpad=stop_mode=clone:stop_duration=2,trim=duration={seg_dur:.3f},"
+                    f"setpts=PTS-STARTPTS,format=yuv420p,settb=AVTB[v{i}]"
+                )
+            elif pp_dur >= seg_dur + 0.2:
+                chain = (
+                    f"[{i}:v]setpts={slow:.3f}*(PTS-STARTPTS),fps={fps},split=2[sf{i}][sr{i}];"
+                    f"[sr{i}]reverse[srev{i}];"
+                    f"[sf{i}][srev{i}]concat=n=2:v=1:a=0,"
+                    f"scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
+                    f"eq=contrast=1.05:brightness=0.01:saturation=1.08,"
+                    f"tpad=stop_mode=clone:stop_duration=2,trim=duration={seg_dur:.3f},"
+                    f"setpts=PTS-STARTPTS,format=yuv420p,settb=AVTB[v{i}]"
+                )
+            else:
+                chain = (
+                    f"[{i}:v]setpts={slow:.3f}*(PTS-STARTPTS),fps={fps},split=2[sf{i}][sr{i}];"
+                    f"[sr{i}]reverse[srev{i}];"
+                    f"[sf{i}][srev{i}]concat=n=2:v=1:a=0,split=2[pp1_{i}][pp2_{i}];"
+                    f"[pp1_{i}][pp2_{i}]concat=n=2:v=1:a=0,"
+                    f"scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
+                    f"eq=contrast=1.05:brightness=0.01:saturation=1.08,"
+                    f"tpad=stop_mode=clone:stop_duration=3,trim=duration={seg_dur:.3f},"
+                    f"setpts=PTS-STARTPTS,format=yuv420p,settb=AVTB[v{i}]"
+                )
+            filters.append(chain)
+        else:
+            inputs.extend(["-i", str(a_path)])
+            p_expr = f"min(on/{frames_seg},1)"
+            if motion == "pan_left":
+                z_e, x_e, y_e = "1.10", f"(iw-iw/zoom)*(1-{p_expr})", "ih/2-(ih/zoom/2)"
+            elif motion == "zoom_out":
+                z_e, x_e, y_e = f"1.10-0.10*{p_expr}", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
+            elif motion == "pan_right":
+                z_e, x_e, y_e = "1.10", f"(iw-iw/zoom)*{p_expr}", "ih/2-(ih/zoom/2)"
+            elif motion == "tilt_up":
+                z_e, x_e, y_e = "1.10", "iw/2-(iw/zoom/2)", f"(ih-ih/zoom)*(0.82-0.64*{p_expr})"
+            elif motion == "zoom_in_diag":
+                z_e, x_e, y_e = f"1.02+0.09*{p_expr}", f"(iw-iw/zoom)*(0.35+0.30*{p_expr})", f"(ih-ih/zoom)*(0.48-0.18*{p_expr})"
+            else:
+                z_e, x_e, y_e = f"1.0+0.10*{p_expr}", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
+
+            chain = (
+                f"[{i}:v]scale=1620:2880:force_original_aspect_ratio=increase,crop=1620:2880,"
+                f"zoompan=z='{z_e}':x='{x_e}':y='{y_e}':d={frames_seg}:s=1080x1920:fps={fps},"
+                f"eq=contrast=1.05:brightness=0.01:saturation=1.10,"
+                f"trim=duration={seg_dur:.3f},setpts=PTS-STARTPTS,format=yuv420p,settb=AVTB[v{i}]"
+            )
+            filters.append(chain)
+
+    # Transições xfade entre cenas
+    if n == 1:
+        filters.append(f"[v0]trim=duration={dur:.3f},setpts=PTS-STARTPTS,format=yuv420p[vbase]")
+        v_cur = "[vbase]"
+    else:
+        xfade_types = ("fade", "dissolve", "smoothleft", "smoothright")
+        cur_lbl = "[v0]"
+        for k in range(1, n):
+            offset = k * dur_each
+            trans = xfade_types[(k - 1) % len(xfade_types)]
+            next_lbl = f"[vxf{k}]"
+            filters.append(
+                f"{cur_lbl}[v{k}]xfade=transition={trans}:duration={xfade_dur:.2f}:offset={offset:.3f}{next_lbl}"
+            )
+            cur_lbl = next_lbl
+        filters.append(f"{cur_lbl}trim=duration={dur:.3f},setpts=PTS-STARTPTS,format=yuv420p[vbase]")
+        v_cur = "[vbase]"
+
+    next_idx = n
+
+    # Camada de partículas douradas + raios celestiais (loop cached)
+    if particles_overlay and Path(particles_overlay).is_file():
+        vfx_idx = next_idx
+        next_idx += 1
+        inputs.extend(["-stream_loop", "-1", "-t", str(dur), "-i", str(particles_overlay)])
+        filters.append(
+            f"[{vfx_idx}:v]fps={fps},scale=1080:1920,trim=duration={dur:.3f},setpts=PTS-STARTPTS,format=yuv420p[vfx]"
+        )
+        filters.append(f"{v_cur}[vfx]blend=all_mode=screen:all_opacity=0.34:shortest=1[vvfx]")
+        v_cur = "[vvfx]"
+
+    # Apresentador integrado (Frei Lucas recortado no modo mascot; None no modo first_person integrado)
+    has_avatar = bool(avatar_timeline and Path(avatar_timeline).is_file())
+    if has_avatar:
+        av_idx = next_idx
+        next_idx += 1
+        inputs.extend(["-f", "concat", "-safe", "0", "-i", str(avatar_timeline)])
+        if presentation_mode == "integrated":
+            filters.append(f"{v_cur}[{av_idx}:v]overlay=18:1000:shortest=1[vwithav]")
+        else:
+            filters.append(f"[{av_idx}:v]scale=220:220:flags=lanczos[av];{v_cur}[av]overlay=48:1060:shortest=1[vwithav]")
+        v_cur = "[vwithav]"
+
+    # HUD Intro (Badge + Hook com fade-out suave após 5.2s)
+    if hud_intro and Path(hud_intro).is_file():
+        hi_idx = next_idx
+        next_idx += 1
+        if dur > 8:
+            inputs.extend(["-loop", "1", "-t", "6.2", "-i", str(hud_intro)])
+            filters.append(
+                f"[{hi_idx}:v]format=rgba,fade=t=out:st=5.2:d=0.8:alpha=1[hudin];"
+                f"{v_cur}[hudin]overlay=0:0:eof_action=pass[vhud1]"
+            )
+        else:
+            inputs.extend(["-loop", "1", "-t", str(dur), "-i", str(hud_intro)])
+            filters.append(f"[{hi_idx}:v]format=rgba[hudin];{v_cur}[hudin]overlay=0:0:shortest=1[vhud1]")
+        v_cur = "[vhud1]"
+
+    # HUD Footer (Referência + Marca d'água estável sobre o vídeo animado)
+    if hud_footer and Path(hud_footer).is_file():
+        hf_idx = next_idx
+        next_idx += 1
+        inputs.extend(["-loop", "1", "-t", str(dur), "-i", str(hud_footer)])
+        filters.append(f"[{hf_idx}:v]format=rgba[hudft];{v_cur}[hudft]overlay=0:0:shortest=1[vhud2]")
+        v_cur = "[vhud2]"
+
+    # Legendas Karaoke ASS
+    sub_filter = _format_subtitles_filter(subtitles_file)
+    if sub_filter:
+        filters.append(f"{v_cur}{sub_filter}[vout]")
+        map_video = "[vout]"
+    else:
+        map_video = v_cur
+
+    # Áudio (narração + trilha com ducking)
+    has_tts = bool(tts_audio and Path(tts_audio).is_file())
+    has_bg = bool(bg_music and Path(bg_music).is_file())
+    audio_idx_tts: int | None = None
+    audio_idx_bg: int | None = None
+    if has_tts:
+        audio_idx_tts = next_idx
+        next_idx += 1
+        inputs.extend(["-i", str(tts_audio)])
+    if has_bg:
+        audio_idx_bg = next_idx
+        next_idx += 1
+        inputs.extend(["-i", str(bg_music)])
+
+    fade_start = max(1, dur - 2)
+    if has_tts and has_bg and audio_idx_tts is not None and audio_idx_bg is not None:
+        duck_filter = _build_audio_ducking_filter(
+            vocal_idx=audio_idx_tts, bg_idx=audio_idx_bg, fade_start=fade_start, theme=theme
+        )
+        filters.append(duck_filter)
+        map_audio: str | None = "[aout]"
+    elif has_tts and audio_idx_tts is not None:
+        filters.append(f"[{audio_idx_tts}:a]volume=1.0[aout]")
+        map_audio = "[aout]"
+    elif has_bg and audio_idx_bg is not None:
+        filters.append(f"[{audio_idx_bg}:a]volume=0.95,afade=t=out:st={fade_start}:d=2[aout]")
+        map_audio = "[aout]"
+    else:
+        map_audio = None
+
+    cmd = [
+        "ffmpeg", "-y",
+        *inputs,
+        "-filter_complex", ";".join(filters),
+        "-map", map_video,
+    ]
+    if map_audio:
+        cmd.extend(["-map", map_audio, "-c:a", "aac", "-b:a", "192k"])
+
+    cmd.extend([
+        "-c:v", "libx264", "-preset", "fast", "-crf", "23", "-r", str(fps), "-pix_fmt", "yuv420p",
+        "-t", str(dur),
+        str(out_file),
+    ])
+
+    try:
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        if res.returncode == 0 and out_file.is_file() and out_file.stat().st_size > 1000:
+            return True
+        log.warning(f"FFmpeg animated-scene falhou ({res.stderr[-350:]}).")
+    except Exception as exc:
+        log.warning(f"Erro no FFmpeg animated-scene: {exc}")
 
     return False
 
@@ -463,6 +768,7 @@ def _build_video_moviepy(
         return False
 
 
+
 def generate_video_from_image(
     image_path: Path,
     output_path: Path | None = None,
@@ -474,6 +780,13 @@ def generate_video_from_image(
     theme: str = "",
     subtitles_path: Path | None = None,
     content_type: str | None = None,
+    narrator_style: str | None = None,
+    reference: str = "",
+    raw_scenes: list[Path] | None = None,
+    hud_badge: str = "",
+    hud_hook: str = "",
+    channel_niche: str | None = None,
+    watermark_text: str | None = None,
 ) -> Path | None:
     """
     Renderiza vídeo dinâmico 9:16 (1080x1920) com efeito Ken Burns e áudio mixado.
@@ -488,15 +801,23 @@ def generate_video_from_image(
     default_dur = duration or VIDEO_DURATION_VERSE
     dur = resolve_video_duration(normalized_type, 0, duration or default_dur)
     # Nome previsível do arquivo de saída
+    match_id = re.search(r'(?:post|verse|carousel|saint|multi_scenes)_(\d+)', str(image_path))
     if output_path:
         out_file = Path(output_path)
     else:
-        # Tenta extrair id do post do caminho para evitar sobreescrita genérica como 'slide_01.mp4'
-        match_id = re.search(r'(?:post|verse|carousel)_(\d+)', str(image_path))
+        # Tenta extrair id do post do caminho para evitar sobreescrita genérica como 'vscene_01.mp4'
         if match_id:
             out_file = OUTPUT_VIDEOS / f"post_{int(match_id.group(1)):04d}.mp4"
         else:
             out_file = OUTPUT_VIDEOS / f"{image_path.stem}.mp4"
+
+    # Resolve estilo de narrador antes da seleção de voz para alinhar gênero do apresentador
+    from config.settings import AVATAR_PRESENTATION_MODE, ENABLE_FULL_SCENE_ANIMATION
+    from src.media_gen.avatar_builder import resolve_narrator_style
+    post_id_num = int(match_id.group(1)) if match_id else None
+    eff_style = resolve_narrator_style(
+        narrator_style, post_id=post_id_num, reference=reference or str(image_path)
+    )
 
     # 1. Gate Crítico de Narração Neural & Legendas ASS
     tts_audio: Path | None = None
@@ -516,8 +837,14 @@ def generate_video_from_image(
         ass_temp = OUTPUT_VIDEOS / f"{out_file.stem}_subtitles.ass"
 
         from src.media_gen.tts import generate_narration_with_subtitles, select_voice_profile
-        v_name, v_rate, v_pitch = select_voice_profile(source=normalized_type, reference=str(image_path), text=text_to_narrate)
-        log.info(f"Perfil de voz selecionado: {v_name} (rate={v_rate}, pitch={v_pitch}) para tema '{normalized_type}'")
+        v_name, v_rate, v_pitch = select_voice_profile(
+            source=normalized_type,
+            reference=reference or str(image_path),
+            text=text_to_narrate,
+            narrator_style=eff_style,
+            channel_niche=channel_niche or "catholic",
+        )
+        log.info(f"Perfil de voz selecionado: {v_name} (rate={v_rate}, pitch={v_pitch}) para tema '{normalized_type}' [estilo={eff_style}]")
         tts_audio, ass_generated = generate_narration_with_subtitles(
             text_to_narrate, tts_temp, ass_temp, voice=v_name, rate=v_rate, pitch=v_pitch
         )
@@ -537,10 +864,32 @@ def generate_video_from_image(
         if tts_dur > 0:
             dur = resolve_video_duration(normalized_type, tts_dur, duration)
 
+    # 1b. Prepara avatar 3D animado sincronizado com a voz quando estilo != 'classic'
+    avatar_timeline: Path | None = None
+    av_work_dir: Path | None = None
+    presentation_mode = AVATAR_PRESENTATION_MODE
+    if eff_style in ("mascot", "first_person") and tts_audio and tts_audio.is_file():
+        try:
+            from src.media_gen.avatar_builder import prepare_avatar_overlay_timeline
+            av_work_dir = OUTPUT_VIDEOS / f"{out_file.stem}_avatar"
+            avatar_timeline = prepare_avatar_overlay_timeline(
+                content_type=normalized_type,
+                reference=reference or str(image_path),
+                narrator_style=eff_style,
+                tts_audio=tts_audio,
+                dur=float(dur),
+                work_dir=av_work_dir,
+                presentation_mode=presentation_mode,
+                channel_niche=channel_niche or "catholic",
+            )
+        except Exception as e_av:
+            log.warning(f"Falha ao preparar avatar animado ({e_av}). Seguindo sem avatar.")
+            avatar_timeline = None
+
     # 2. Seleciona trilha ambiente de fundo contextualmente
+    eff_theme = theme or detect_theme(narration_text or "", str(image_path))
     bg_music = audio_path
     if not bg_music:
-        eff_theme = theme or detect_theme(narration_text or "", str(image_path))
         bg_music = select_audio_track(eff_theme)
     if bg_music and Path(bg_music).is_file():
         log.info(f"Trilha de fundo selecionada: {Path(bg_music).name}")
@@ -556,6 +905,7 @@ def generate_video_from_image(
     if image_path:
         cand_dirs.append(Path(image_path).parent)
         cand_dirs.append(Path(image_path).parent.parent)
+        cand_dirs.append(Path(image_path).parent.parent.parent)
 
     for c_dir in cand_dirs:
         if c_dir.name.lower() == "scenes":
@@ -587,23 +937,110 @@ def generate_video_from_image(
         slides_to_use = [slides_to_use[i % len(slides_to_use)] for i in range(target_n)]
         log.info(f"Vídeo longo ({dur}s): ciclando cenas para {len(slides_to_use)} trocas de imagem.")
 
-    # 4. Renderiza com Ken Burns e legendas ASS dinâmicas via FFmpeg primário
-    if len(slides_to_use) > 1:
-        log.info(f"Renderizando vídeo multi-cena sequencial com {len(slides_to_use)} lâminas dinâmicas...")
-        success = _build_multislide_video_ffmpeg(slides_to_use, out_file, dur, tts_audio, bg_music, subtitles_file=ass_subtitles, theme=eff_theme)
-        if not success:
-            success = _build_video_ffmpeg(slides_to_use[0], out_file, dur, tts_audio, bg_music, subtitles_file=ass_subtitles, theme=eff_theme)
-    else:
-        success = _build_video_ffmpeg(image_path, out_file, dur, tts_audio, bg_music, subtitles_file=ass_subtitles, theme=eff_theme)
-        if not success:
-            success = _build_video_moviepy(image_path, out_file, dur, tts_audio, bg_music)
+    # 4. Renderiza com Motor Animado Tela Cheia (I2V + 2.5D + xfade + VFX + HUD) ou Fallback Ken Burns
+    success = False
+    hud_work_dir: Path | None = None
 
-    # 5. Limpeza de áudio temporário de voz
+    raw_scene_list: list[Path] = [Path(p) for p in (raw_scenes or []) if p and Path(p).is_file()]
+    if not raw_scene_list:
+        for c_dir in cand_dirs:
+            raw_sub = c_dir / "raw_scenes"
+            if raw_sub.is_dir():
+                found_raw = sorted(
+                    [s for s in raw_sub.iterdir() if s.is_file() and s.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")]
+                )
+                if found_raw:
+                    raw_scene_list = found_raw
+                    break
+
+    if ENABLE_FULL_SCENE_ANIMATION and raw_scene_list:
+        try:
+            import math
+            from src.media_gen.image_builder import generate_hud_overlays
+            from src.media_gen.scene_animator import (
+                get_or_create_particles_overlay,
+                prepare_animated_scene_assets,
+            )
+
+            # Cicla cenas se o vídeo for longo para trocar de cena a cada ~11-13s (máx 7 trocas)
+            if len(raw_scene_list) > 1 and dur / len(raw_scene_list) > 16:
+                target_raw = min(7, math.ceil(dur / 12))
+                raw_scene_list = [raw_scene_list[i % len(raw_scene_list)] for i in range(target_raw)]
+            elif len(raw_scene_list) > 7:
+                raw_scene_list = raw_scene_list[:7]
+
+            scene_assets = prepare_animated_scene_assets(
+                raw_scene_list,
+                prompt_hint=reference or normalized_type or "",
+            )
+            particles_mp4 = get_or_create_particles_overlay()
+            hud_work_dir = OUTPUT_VIDEOS / f"{out_file.stem}_hud"
+            hud_ref = (reference or "").split("(")[0].strip() if normalized_type == "saint" else (reference or "")
+            hud_intro_p, hud_footer_p = generate_hud_overlays(
+                post_id=post_id_num or 0,
+                reference=hud_ref,
+                badge_text=hud_badge,
+                hook_title=hud_hook,
+                output_dir=hud_work_dir,
+                watermark_text=watermark_text,
+                channel_niche=channel_niche,
+            )
+
+            log.info(
+                f"Renderizando vídeo animado em tela cheia ({len(scene_assets)} cenas, "
+                f"xfade + partículas VFX + HUD separado)..."
+            )
+            success = _build_animated_scene_video_ffmpeg(
+                scene_assets=scene_assets,
+                out_file=out_file,
+                dur=dur,
+                tts_audio=tts_audio,
+                bg_music=bg_music,
+                subtitles_file=ass_subtitles,
+                theme=eff_theme,
+                avatar_timeline=avatar_timeline,
+                presentation_mode=presentation_mode,
+                particles_overlay=particles_mp4,
+                hud_intro=hud_intro_p,
+                hud_footer=hud_footer_p,
+            )
+        except Exception as exc_anim:
+            log.warning(f"Pipeline animado em tela cheia falhou ({exc_anim}). Usando fallback multi-cena.")
+            success = False
+
+    if not success:
+        if len(slides_to_use) > 1:
+            log.info(f"Renderizando vídeo multi-cena sequencial com {len(slides_to_use)} lâminas dinâmicas...")
+            success = _build_multislide_video_ffmpeg(
+                slides_to_use, out_file, dur, tts_audio, bg_music,
+                subtitles_file=ass_subtitles, theme=eff_theme, avatar_timeline=avatar_timeline,
+            )
+            if not success:
+                success = _build_video_ffmpeg(
+                    slides_to_use[0], out_file, dur, tts_audio, bg_music,
+                    subtitles_file=ass_subtitles, theme=eff_theme, avatar_timeline=avatar_timeline,
+                )
+        else:
+            success = _build_video_ffmpeg(
+                image_path, out_file, dur, tts_audio, bg_music,
+                subtitles_file=ass_subtitles, theme=eff_theme, avatar_timeline=avatar_timeline,
+            )
+            if not success:
+                success = _build_video_moviepy(image_path, out_file, dur, tts_audio, bg_music)
+
+    # 5. Limpeza de áudio temporário de voz, sprites e HUD temporários
     if tts_audio and tts_audio.is_file():
         try:
             tts_audio.unlink()
         except Exception:
             pass
+    for tmp_dir in (av_work_dir, hud_work_dir):
+        if tmp_dir and tmp_dir.exists():
+            try:
+                import shutil
+                shutil.rmtree(tmp_dir, ignore_errors=True)
+            except Exception:
+                pass
 
     if success:
         log.info(f"Vídeo dinâmico gerado com sucesso: {out_file.name} (Ken Burns 1080x1920, {dur}s)")

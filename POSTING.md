@@ -7,14 +7,12 @@ O daemon de publicação está configurado em `main.py` e os horários são cent
 | Horário | Conteúdo | Mídia |
 |---|---|---|
 | 06:30 | Evangelho; domingo usa bênção semanal | Vídeo vertical 9:16 |
-| 08:30 | Santo do dia | Carrossel no Instagram; Photo Mode no TikTok |
-| 10:00 | Evangelho | Carrossel 4:5 |
-| 12:00 | Palavra bíblica do meio-dia | Vídeo vertical 9:16 |
-| 15:00 | Novena ativa | Vídeo/carrossel, somente quando houver novena |
-| 18:00 | Salmo ou oração clássica, alternados pelo dia | Vídeo vertical 9:16 |
-| 19:15 | Oração ou salmo complementar | Carrossel |
-| 20:30 | Santo da véspera | Vídeo vertical 9:16 |
-| 23:15 | Métricas | Sem postagem |
+| 09:30 | Evangelho, Parte 2 (somente quando o texto integral exige 2 vídeos) | Vídeo vertical 9:16 |
+| 12:00 | Santo do dia oficial | Vídeo vertical 9:16 |
+| 15:00 | Hora da Misericórdia (segunda, quarta e sexta) | Vídeo vertical 9:16 |
+| 15:30 | História Bíblica 3D (ter/qui/sáb) ou "Como era na Bíblia" (dom) | Vídeo vertical 9:16 (rascunho para revisão) |
+| 21:30 | Devoção noturna / Completas (grade semanal intercalada) | Vídeo vertical 9:16 |
+| 23:15 | Métricas & interação de comentários | Sem postagem |
 
 ## Mídia por plataforma
 

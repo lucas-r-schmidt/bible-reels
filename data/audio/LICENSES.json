@@ -11,5 +11,69 @@
       "verified_at"
     ]
   },
-  "tracks": []
+  "tracks": [
+    {
+      "filename": "canto_gregoriano.mp3",
+      "title": "Canto Gregoriano Monástico",
+      "author": "Traditional Sacred Chant / Benedictine Monks",
+      "source_url": "https://musopen.org/music/performer/benedictine-monks/",
+      "license": "Public Domain Mark 1.0",
+      "commercial_use": true,
+      "verified_at": "2026-11-28"
+    },
+    {
+      "filename": "cordas_bach_air.mp3",
+      "title": "Air on the G String (BWV 1068)",
+      "author": "Johann Sebastian Bach (Performance: Musopen/PD)",
+      "source_url": "https://musopen.org/music/37-orchestral-suite-no-3-in-d-major-bwv-1068/",
+      "license": "Public Domain Mark 1.0",
+      "commercial_use": true,
+      "verified_at": "2026-11-28"
+    },
+    {
+      "filename": "harpa_flauta_sagrada.mp3",
+      "title": "Sacred Flute and Harp Meditation",
+      "author": "Traditional / Musopen Public Domain",
+      "source_url": "https://musopen.org/music/instrument/harp/",
+      "license": "CC0 1.0 Universal",
+      "commercial_use": true,
+      "verified_at": "2026-11-28"
+    },
+    {
+      "filename": "orquestral_canon_pachelbel.mp3",
+      "title": "Canon in D Major",
+      "author": "Johann Pachelbel (Performance: Musopen/PD)",
+      "source_url": "https://musopen.org/music/2684-canon-and-gigue-in-d-major-p-37/",
+      "license": "Public Domain Mark 1.0",
+      "commercial_use": true,
+      "verified_at": "2026-11-28"
+    },
+    {
+      "filename": "piano_clair_de_lune.mp3",
+      "title": "Clair de Lune",
+      "author": "Claude Debussy (Performance: Musopen/PD)",
+      "source_url": "https://musopen.org/music/4366-suite-bergamasque-l-75/",
+      "license": "Public Domain Mark 1.0",
+      "commercial_use": true,
+      "verified_at": "2026-11-28"
+    },
+    {
+      "filename": "piano_nocturne.mp3",
+      "title": "Nocturne Op. 9 No. 2",
+      "author": "Frédéric Chopin (Performance: Musopen/PD)",
+      "source_url": "https://musopen.org/music/108-nocturnes-op-9/",
+      "license": "Public Domain Mark 1.0",
+      "commercial_use": true,
+      "verified_at": "2026-11-28"
+    },
+    {
+      "filename": "violoncelo_devocional_bach.mp3",
+      "title": "Cello Suite No. 1 in G Major - Prélude",
+      "author": "Johann Sebastian Bach (Performance: Musopen/PD)",
+      "source_url": "https://musopen.org/music/38-cello-suite-no-1-in-g-major-bwv-1007/",
+      "license": "Public Domain Mark 1.0",
+      "commercial_use": true,
+      "verified_at": "2026-11-28"
+    }
+  ]
 }

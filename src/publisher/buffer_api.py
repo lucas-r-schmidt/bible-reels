@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -79,10 +80,14 @@ def list_channels() -> list[dict[str, Any]]:
     return channels
 
 
-def _resolve_channel_ids() -> list[str]:
-    explicit = [c.strip() for c in os.getenv("BUFFER_CHANNEL_IDS", "").split(",") if c.strip()]
+def _resolve_channel_ids(niche: str = "catholic") -> list[str]:
+    env_var = "BUFFER_GOSPEL_CHANNEL_IDS" if (niche or "").lower() == "gospel" else "BUFFER_CHANNEL_IDS"
+    explicit = [c.strip() for c in os.getenv(env_var, "").split(",") if c.strip()]
     if explicit:
         return explicit
+    if (niche or "").lower() == "gospel":
+        log.warning("Nenhum canal configurado em BUFFER_GOSPEL_CHANNEL_IDS no .env.")
+        return []
     services = {s.strip().lower() for s in os.getenv("BUFFER_SERVICES", "tiktok").split(",") if s.strip()}
     found = [c["id"] for c in list_channels() if str(c.get("service", "")).lower() in services]
     if not found:
@@ -101,20 +106,110 @@ def _find_media(post_data: dict[str, Any]) -> Path | None:
     return None
 
 
-def _youtube_title(text: str) -> str:
-    """Extrai ou formata título adequado para YouTube Shorts (máx 100 caracteres)."""
-    clean = text.strip()
-    first_line = clean.splitlines()[0] if clean else "Palavra de Fé"
-    first_line = first_line.replace("#", "").strip()
-    if len(first_line) > 75:
-        first_line = first_line[:72] + "..."
-    if "#Shorts" not in first_line:
-        first_line = f"{first_line} #Shorts"
-    return first_line[:100]
+_EMOJI_STRIP_RE = re.compile(r"[\U00010000-\U0010FFFF\u2600-\u27BF\uFE0F\u200D]")
+_PROPER_NOUNS = (
+    "Jesus", "Deus", "Cristo", "Senhor", "Maria", "Nossa Senhora",
+    "Espírito Santo", "São", "Santo", "Santa", "Salmo", "Salmos",
+    "Evangelho", "Lucas", "Marcos", "Mateus", "João", "Pedro", "Paulo",
+    "Judas", "Tadeu", "Francisco", "Galvão", "Frei", "Davi", "Bíblia",
+    "Novena", "Galileia", "Belém", "Nazaré", "Jerusalém", "Israel", "Igreja",
+)
+
+
+def _strip_emojis(text: str) -> str:
+    cleaned = _EMOJI_STRIP_RE.sub("", text or "")
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def _normalize_caps(text: str) -> str:
+    words = re.findall(r"[A-Za-zÀ-Úà-ú]{2,}", text)
+    caps_count = sum(1 for w in words if w.isupper())
+    if caps_count <= 2:
+        return text
+    norm = text.lower()
+    norm = re.sub(r"(^|[.!?:\-—]\s+)([a-zà-ú])", lambda m: m.group(1) + m.group(2).upper(), norm)
+    for noun in _PROPER_NOUNS:
+        norm = re.sub(rf"\b{re.escape(noun.lower())}\b", noun, norm)
+    return norm
+
+
+def _truncate_words(text: str, max_len: int) -> str:
+    if len(text) <= max_len:
+        return text
+    cut = text[:max_len].rsplit(" ", 1)[0].rstrip(".,;:-—– ")
+    return cut if len(cut) >= 12 else text[:max_len].rstrip(".,;:-—– ")
+
+
+def _extract_ref_anchor(reference: str) -> str:
+    ref = _strip_emojis(reference or "").strip()
+    if not ref:
+        return ""
+    m_inner = re.search(r"\(([^)]+)\)", ref)
+    inner = m_inner.group(1).strip() if m_inner else ""
+    m_day = re.search(r"(\d{1,2}[ºoªa]?\s*Dia)", ref, re.IGNORECASE)
+    if "novena" in ref.lower() and m_day:
+        return m_day.group(1).title()
+    m_psalm = re.search(r"\bSalmos?\s+(\d+)\b", ref, re.IGNORECASE)
+    if m_psalm:
+        return f"Salmo {m_psalm.group(1)}"
+    m_verse = re.search(
+        r"\b(Mt|Mc|Lc|Jo|Sl|At|Rm|1Co|2Co|Gl|Ef|Fp|Cl|Hb|Tg|1Pe|2Pe|1Jo|Ap|Gn|Ex|Is|Jr|Dn|Pv|1Sm|2Sm)\s+\d+(?:[,:]\d+(?:-\d+)?)?",
+        inner or ref,
+        re.IGNORECASE,
+    )
+    if m_verse:
+        return m_verse.group(0)
+    clean_name = re.sub(r"\s*\(\d{1,2}/\d{1,2}\)\s*", "", ref).strip()
+    clean_name = re.sub(r"\s*-\s*\d{1,2}/\d{1,2}$", "", clean_name).strip()
+    if len(clean_name) <= 24:
+        return clean_name
+    tokens = clean_name.split()
+    return f"{tokens[0]} {tokens[-1]}" if len(tokens) >= 2 else clean_name[:24]
+
+
+def _youtube_title(text: str, hook_title: str = "", reference: str = "") -> str:
+    """Formata título conciso para YouTube Shorts (<= 60 chars) priorizando hook_title e âncora concreta."""
+    hook_clean = _strip_emojis((hook_title or "").replace("#", "")).strip(' "\'“”«»')
+    if hook_clean:
+        base = _normalize_caps(hook_clean)
+        anchor = _extract_ref_anchor(reference)
+        has_digit = bool(re.search(r"\d", base))
+        has_anchor = bool(anchor and anchor.lower() in base.lower())
+        if anchor and not has_digit and not has_anchor and len(base) + len(anchor) + 3 <= 52:
+            base = f"{base} ({anchor})"
+        base = _truncate_words(base, 52)
+    else:
+        raw_lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+        first_line = _strip_emojis((raw_lines[0] if raw_lines else "Palavra de Fé").replace("#", "")).strip(' "\'“”«»')
+        first_line = re.sub(r"\s*#shorts\b", "", first_line, flags=re.IGNORECASE).strip()
+        if len(first_line) > 52:
+            first_line = re.sub(r"^(?:Santo do Dia|Evangelho do Dia|Novena)\s*[:—–-]\s*", "", first_line, flags=re.IGNORECASE)
+            first_line = re.sub(r"\s*\(\d{1,2}/\d{1,2}\)", "", first_line).strip()
+        base = _truncate_words(_normalize_caps(first_line), 52)
+
+    if not base:
+        base = "Palavra de Fé"
+    if "#shorts" not in base.lower():
+        base = f"{base} #Shorts"
+    return base[:100]
+
+
+def _format_youtube_description(text: str, hook_title: str = "", reference: str = "") -> str:
+    """Garante referência/tema completo nas 2 primeiras linhas da descrição (snippet de busca YouTube)."""
+    raw = (text or "").strip()
+    ref_clean = re.sub(r"\s*-\s*\d{1,2}/\d{1,2}$", "", (reference or "").strip()).strip()
+    if not ref_clean:
+        return raw
+    first_two = "\n".join(raw.splitlines()[:2]).lower()
+    anchor = _extract_ref_anchor(ref_clean).lower()
+    if ref_clean.lower() in first_two or (anchor and anchor in first_two):
+        return raw
+    return f"{ref_clean}\n\n{raw}".strip()
 
 
 def _build_create_post(channel_id: str, service: str, text: str, media_urls: list[str], is_video: bool,
-                       mode: str | None = None, draft: bool | None = None, due_at: str | None = None) -> str:
+                       mode: str | None = None, draft: bool | None = None, due_at: str | None = None,
+                       title: str | None = None) -> str:
     mode = mode or os.getenv("BUFFER_MODE", "addToQueue").strip() or "addToQueue"
     if draft is None:
         draft = os.getenv("BUFFER_DRAFT", "false").strip().lower() in ("1", "true", "yes")
@@ -134,9 +229,10 @@ def _build_create_post(channel_id: str, service: str, text: str, media_urls: lis
         metadata = "metadata: { instagram: { type: %s, shouldShareToFeed: true, isAiGenerated: %s } }" % (ig_type, ai)
     elif service == "youtube":
         category = os.getenv("BUFFER_YT_CATEGORY", "22").strip() or "22"  # 22 = People & Blogs
+        yt_title = title or _youtube_title(text)
         metadata = (
             "metadata: { youtube: { title: %s, categoryId: %s, isAiGenerated: %s, madeForKids: false } }"
-            % (json.dumps(_youtube_title(text)), json.dumps(category), ai)
+            % (json.dumps(yt_title), json.dumps(category), ai)
         )
 
     if due_at:
@@ -174,6 +270,51 @@ def delete_post(post_id: str) -> bool:
     return bool(data.get("deletePost"))
 
 
+def _format_instagram_caption(text: str) -> str:
+    """Formata legenda enxuta para Instagram Reels (primeiras 2 linhas fortes, CTA de salvamento e <= 5 hashtags)."""
+    raw = (text or "").strip()
+    if not raw:
+        return ""
+
+    disclosure_line = ""
+    if "conteúdo gerado com auxílio de ia" in raw.lower():
+        disclosure_line = "🤖 Conteúdo gerado com auxílio de IA. #IA"
+        raw = re.sub(r"🤖\s*Conteúdo gerado com auxílio de IA\.\s*#IA", "", raw, flags=re.IGNORECASE).strip()
+
+    raw_tags = re.findall(r"#\w+", raw)
+    core_tags: list[str] = []
+    seen_low: set[str] = {"#ia"}
+    for tag in raw_tags:
+        low = tag.lower()
+        if low not in seen_low:
+            seen_low.add(low)
+            core_tags.append(tag)
+        if len(core_tags) >= 5:
+            break
+
+    body_no_tags = re.sub(r"#\w+", "", raw).strip()
+    paragraphs = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", body_no_tags) if p.strip()]
+    selected: list[str] = []
+    total_chars = 0
+    for p in paragraphs[:2]:
+        if total_chars + len(p) > 550:
+            avail = max(80, 550 - total_chars)
+            trimmed = p[:avail].rsplit(" ", 1)[0].rstrip(".,;:") + "..."
+            selected.append(trimmed)
+            break
+        selected.append(p)
+        total_chars += len(p)
+
+    cta = "🔖 Salve este Reel para rezar quando precisar e siga nosso perfil para receber a Palavra todos os dias."
+    parts = ["\n\n".join(selected)] if selected else []
+    parts.append(cta)
+    if core_tags:
+        parts.append(" ".join(core_tags))
+    if disclosure_line:
+        parts.append(disclosure_line)
+    return "\n\n".join(p for p in parts if p).strip()
+
+
 def _publish_via_gateway(
     post_data: dict[str, Any],
     media: Path | None,
@@ -183,33 +324,42 @@ def _publish_via_gateway(
     draft: bool | None = None,
     due_at: str | None = None,
     carousel_slides: list[Path] | None = None,
+    services: str | None = None,
+    title: str | None = None,
+    niche: str | None = None,
 ) -> bool | None:
     gateway_url = os.getenv("BUFFER_GATEWAY_URL", "http://localhost:8090").strip().rstrip("/")
     if not gateway_url:
         return None
 
     gateway_api_key = os.getenv("BUFFER_GATEWAY_API_KEY", "gateway_secret_token_123").strip()
-    profile = os.getenv("BUFFER_GATEWAY_PROFILE", "bible-reels").strip()
+    eff_niche = (niche or post_data.get("channel_niche") or "catholic").lower()
+    if eff_niche == "gospel":
+        profile = os.getenv("BUFFER_GATEWAY_PROFILE_GOSPEL", "palavraegraca-tv").strip()
+    else:
+        profile = os.getenv("BUFFER_GATEWAY_PROFILE", "bible-reels").strip()
     eff_mode = mode or os.getenv("BUFFER_MODE", "shareNow").strip()
     eff_draft = draft if draft is not None else os.getenv("BUFFER_DRAFT", "false").strip().lower() in ("1", "true", "yes")
 
     is_carousel = bool(carousel_slides and len(carousel_slides) > 1)
-    log.info(f"Tentando envio via Buffer Gateway ({gateway_url}) para perfil '{profile}' (carrossel={is_carousel})...")
+    log.info(f"Tentando envio via Buffer Gateway ({gateway_url}) para perfil '{profile}' (serviços={services or 'todos'}, carrossel={is_carousel})...")
     headers = {"X-API-Key": gateway_api_key} if gateway_api_key else {}
 
     try:
-        title = post_data.get("reference", "")
+        eff_title = title if title is not None else (post_data.get("hook_title") or post_data.get("reference", ""))
         data = {
             "profile": profile,
             "text": text,
             "mode": eff_mode,
             "draft": "true" if eff_draft else "false",
         }
+        if services:
+            data["services"] = services
         if due_at:
             data["due_at"] = due_at
             data["scheduled_at"] = due_at
-        if title:
-            data["title"] = title
+        if eff_title:
+            data["title"] = eff_title
 
         if is_carousel and carousel_slides:
             # Upload múltiplo no endpoint /api/v1/publish-carousel
@@ -269,6 +419,7 @@ def publish_via_buffer(
     due_at: str | None = None,
     target_service: str | None = None,
     prefer_carousel: bool = False,
+    channel_niche: str | None = None,
 ) -> bool:
     """Roteia inteligentemente mídias para cada canal no Buffer:
     - Instagram: SEMPRE Vídeo Reel vertical prioritário com áudio/legenda (para Santo do Dia e Versículos).
@@ -340,32 +491,87 @@ def publish_via_buffer(
             tags = " ".join([f"#{t.lstrip('#')}" for t in tags])
         text = f"{post_data.get('formatted_text', '')}\n\n{tags}".strip()
     text = append_ai_disclosure(text)
+    yt_title = _youtube_title(
+        text,
+        hook_title=str(post_data.get("hook_title") or ""),
+        reference=str(post_data.get("reference") or ""),
+    )
+    yt_desc = _format_youtube_description(
+        text,
+        hook_title=str(post_data.get("hook_title") or ""),
+        reference=str(post_data.get("reference") or ""),
+    )
 
     # 1.1 Tenta enviar prioritariamente via Buffer Gateway (vídeos, imagens ou carrosséis multi-imagens)
+    sent_via_gw: set[str] = set()
+    niche = (channel_niche or post_data.get("channel_niche") or "catholic").lower()
     if os.getenv("BUFFER_GATEWAY_URL"):
         is_carousel_job = bool((prefer_carousel and len(carousel_slides) > 1) or (not video_path and len(carousel_slides) > 1))
         media_for_gw = None if is_carousel_job else (video_path or single_image_path)
         if media_for_gw or (is_carousel_job and carousel_slides):
-            gw_res = _publish_via_gateway(
-                post_data=post_data,
-                media=media_for_gw,
-                text=text,
-                is_video=bool(video_path),
-                mode=mode,
-                draft=draft,
-                due_at=due_at,
-                carousel_slides=carousel_slides if is_carousel_job else None,
+            req_services = (
+                [t.strip().lower() for t in target_service.split(",") if t.strip()]
+                if isinstance(target_service, str) and target_service.strip()
+                else [str(t).lower() for t in target_service] if target_service
+                else ["tiktok", "youtube", "instagram"]
             )
-            if gw_res is True:
+            direct_other = [s for s in req_services if s not in ("instagram", "youtube")]
+            if direct_other:
+                gw_main = _publish_via_gateway(
+                    post_data=post_data,
+                    media=media_for_gw,
+                    text=text,
+                    is_video=bool(video_path),
+                    mode=mode,
+                    draft=draft,
+                    due_at=due_at,
+                    carousel_slides=carousel_slides if is_carousel_job else None,
+                    services=",".join(direct_other),
+                    niche=niche,
+                )
+                if gw_main is True:
+                    sent_via_gw.update(direct_other)
+            if "youtube" in req_services:
+                gw_yt = _publish_via_gateway(
+                    post_data=post_data,
+                    media=media_for_gw,
+                    text=yt_desc,
+                    is_video=bool(video_path),
+                    mode=mode,
+                    draft=draft,
+                    due_at=due_at,
+                    carousel_slides=carousel_slides if is_carousel_job else None,
+                    services="youtube",
+                    title=yt_title,
+                    niche=niche,
+                )
+                if gw_yt is True:
+                    sent_via_gw.add("youtube")
+            if "instagram" in req_services:
+                gw_ig = _publish_via_gateway(
+                    post_data=post_data,
+                    media=media_for_gw,
+                    text=_format_instagram_caption(text),
+                    is_video=bool(video_path),
+                    mode=mode,
+                    draft=draft,
+                    due_at=due_at,
+                    carousel_slides=carousel_slides if is_carousel_job else None,
+                    services="instagram",
+                    niche=niche,
+                )
+                if gw_ig is True:
+                    sent_via_gw.add("instagram")
+            if all(s in sent_via_gw for s in req_services):
                 return True
-            log.warning("Envio via Buffer Gateway não concluiu. Usando fallback direto...")
+            log.warning("Envio via Buffer Gateway não concluiu todos os canais. Usando fallback direto para os pendentes...")
 
     try:
-        channel_ids = _resolve_channel_ids()
+        channel_ids = _resolve_channel_ids(niche=niche)
         services = {c["id"]: str(c.get("service", "")).lower() for c in list_channels()}
     except Exception as exc:
         log.error(f"Erro ao consultar canais do Buffer: {exc}")
-        return False
+        return bool(sent_via_gw)
 
     # Cache de URLs públicas do Cloudinary para evitar re-uploads desnecessários
     uploaded_urls_cache: dict[str, str] = {}
@@ -385,9 +591,11 @@ def publish_via_buffer(
         or "carousel_" in str(post_data.get("image_path") or "").lower()
     )
 
-    any_ok = False
+    any_ok = bool(sent_via_gw)
     for ch_id in channel_ids:
         service = services.get(ch_id, "")
+        if service in sent_via_gw:
+            continue
         if target_service:
             targets = [t.strip().lower() for t in target_service.split(",")] if isinstance(target_service, str) else [str(t).lower() for t in target_service]
             if service not in targets:
@@ -516,7 +724,15 @@ def publish_via_buffer(
                 ch_due_at = None
 
         try:
-            data = _gql(_build_create_post(ch_id, service, text, target_urls, is_vid, mode, draft, due_at=ch_due_at))
+            ch_text = (
+                _format_instagram_caption(text)
+                if service == "instagram"
+                else yt_desc
+                if service == "youtube"
+                else text
+            )
+            ch_title = yt_title if service == "youtube" else None
+            data = _gql(_build_create_post(ch_id, service, ch_text, target_urls, is_vid, mode, draft, due_at=ch_due_at, title=ch_title))
             result = data.get("createPost") or {}
             if result.get("post"):
                 kind = "Carrossel" if not is_vid and len(target_urls) > 1 else "Vídeo" if is_vid else "Imagem"

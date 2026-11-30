@@ -18,7 +18,7 @@ import random
 import subprocess
 from config.settings import ROOT_DIR, FONTS_PATH, AUDIO_PATH
 from src.collector.saints import get_saint_images
-from src.media_gen.image_builder import _get_font, _create_gradient_background
+from src.media_gen.image_builder import _get_font, _create_gradient_background, _sanitize_render_text
 from src.media_gen.tts import generate_narration
 from src.media_gen.video_builder import get_available_audio_tracks, _get_audio_duration
 from src.utils.logger import get_logger
@@ -113,31 +113,48 @@ def build_saint_narration_text(
     title_hook: str,
     story_text: str,
     prayer_text: str,
-    with_cta: bool | None = None
+    with_cta: bool | None = None,
+    hook_title: str = "",
+    narrator_style: str = "classic",
 ) -> str:
     """
     Constrói a narração completa do Santo do Dia em sincronia com as lâminas do vídeo:
-    1. Capa / Gancho (Nome do santo + frase/citação de impacto)
-    2. História resumida (principais sentenças do testemunho)
+    1. Gancho de curiosidade nos primeiros 3s + introdução conforme estilo ('classic', 'mascot', 'first_person')
+    2. História resumida e enxuta (~75-90 palavras) para manter o vídeo em ~68-78s
     3. Oração devocional final com Amém
-    4. Chamada de encerramento (CTA de oração, bênção, salvar e seguir)
+    4. Chamada de encerramento (intenção nos comentários + seguir perfil)
     """
     from config.settings import ENABLE_AUDIO_CTA, CTA_SAINT_TEXT
 
     use_cta = ENABLE_AUDIO_CTA if with_cta is None else with_cta
     clean_name = saint_name.split("(")[0].strip()
-    capa = f"Santo do Dia: {clean_name}. {title_hook.strip()}." if title_hook else f"Santo do Dia: {clean_name}."
+    lead_hook = (hook_title or title_hook or "").strip(' "\'“”«»')
+    if narrator_style == "first_person":
+        intro_line = f"Eu sou {clean_name}, e hoje quero te contar a minha história de fé."
+    elif narrator_style == "mascot":
+        intro_line = f"Paz e bem! Hoje vou te contar a história de {clean_name}."
+    else:
+        intro_line = f"Hoje celebramos {clean_name}."
 
-    # Captura a narrativa completa da história (alvo de ~110 a 140 palavras) para garantir
-    # profundidade e duração no formato de vídeo longo (>60s a 80s) para monetização e devoção
+    if lead_hook:
+        if not lead_hook.endswith((".", "!", "?")):
+            lead_hook += "."
+        capa = f"{lead_hook} [PAUSE:0.25] {intro_line}"
+    else:
+        capa = intro_line
+
+    # Captura narrativa enxuta (~75 a 90 palavras) para manter duração alvo entre 68s e 78s
     story_clean = story_text.replace("\n", " ").strip()
     sentences = [s.strip() for s in re.split(r"(?<=[.?!])\s+", story_clean) if s.strip()]
     chosen_sentences = []
     w_count = 0
     for s in sentences:
+        s_words = len(s.split())
+        if chosen_sentences and len(chosen_sentences) >= 2 and w_count + s_words > 95:
+            break
         chosen_sentences.append(s)
-        w_count += len(s.split())
-        if w_count >= 120 and len(chosen_sentences) >= 4:
+        w_count += s_words
+        if w_count >= 75 and len(chosen_sentences) >= 3:
             break
     historia = " ".join(chosen_sentences) if chosen_sentences else story_clean
 
@@ -147,12 +164,13 @@ def build_saint_narration_text(
 
     parts = [capa, historia, oracao]
     if use_cta and CTA_SAINT_TEXT:
-        parts.append("[PAUSE:1.5]")
+        parts.append("[PAUSE:1.0]")
         parts.append(CTA_SAINT_TEXT)
 
     full_text = " ".join([p for p in parts if p]).strip()
     full_text = full_text.replace("\u2011", " ")
-    full_text = re.sub(r"(?<=\b)(\d{3,4})\s*[-–—]\s*(\d{3,4})(?=\b)", r"\1 a \2", full_text)
+    from src.media_gen.tts import normalize_years_for_speech
+    full_text = normalize_years_for_speech(full_text)
     full_text = re.sub(r"[—–-]\s*", " ", full_text)
     full_text = re.sub(r"\s+", " ", full_text)
     return full_text
@@ -220,6 +238,8 @@ def generate_saint_carousel(
     height: int = 1350,  # 4:5 clássico do feed do Instagram
     generate_video_scenes: bool = True,
     with_audio: bool = True,
+    hook_title: str = "",
+    narrator_style: str = "classic",
 ) -> list[Path]:
     """
     Gera conjunto de lâminas para publicação em carrossel.
@@ -235,11 +255,23 @@ def generate_saint_carousel(
     # 1. Prepara conteúdo dos slides
     slides_data = []
 
-    # Slide 1: Capa / Gancho
+    # Slide 1: Capa / Gancho (título curto complementar + subtítulo enxuto)
+    cover_hook = _sanitize_render_text(hook_title)
+    if cover_hook:
+        cover_title = cover_hook.upper()
+        cover_body = _sanitize_render_text(saint_name)
+    else:
+        cover_title = _sanitize_render_text(saint_name).upper()
+        short_quote = _sanitize_render_text(title_hook)
+        if short_quote and len(short_quote.split()) <= 8:
+            cover_body = short_quote
+        else:
+            cover_body = "História de fé e oração do dia"
+
     slides_data.append({
         "badge": "SANTO DO DIA",
-        "title": saint_name.upper(),
-        "body": title_hook or "Conheça a história e receba a poderosa bênção deste dia.",
+        "title": cover_title,
+        "body": cover_body,
         "footer": "Deslize para o lado >>",
         "is_cover": True,
     })
@@ -317,7 +349,9 @@ def generate_saint_carousel(
 
     # Se não foram fornecidas imagens explicitamente, busca imagens correspondentes ao santo
     if not images_pool:
-        images_pool = get_saint_images(saint_name=saint_name, count=total_slides)
+        images_pool = get_saint_images(
+            saint_name=saint_name, count=total_slides, narrator_style=narrator_style
+        )
 
     log.info(f"Carrossel '{saint_name}': {len(images_pool)} imagens específicas disponíveis para {total_slides} slides.")
 
@@ -356,20 +390,20 @@ def generate_saint_carousel(
 
         # Badge decorativo no topo
         font_badge = _get_font(size=28, bold=True)
-        draw.text((width // 2, 130), slide["badge"], font=font_badge, fill=(212, 175, 55, 240), anchor="mm")
+        draw.text((width // 2, 130), _sanitize_render_text(slide["badge"]), font=font_badge, fill=(212, 175, 55, 240), anchor="mm")
         draw.line([(width // 2 - 80, 160), (width // 2 + 80, 160)], fill=(212, 175, 55, 180), width=2)
 
         # Título do Slide
         title_font_size = 50 if slide["is_cover"] else 40
         font_title = _get_font(size=title_font_size, bold=True)
-        title_wrapped = textwrap.wrap(slide["title"], width=26)
+        title_wrapped = textwrap.wrap(_sanitize_render_text(slide["title"]), width=26)
         title_y = 230
         for t_line in title_wrapped:
             draw.text((width // 2, title_y), t_line, font=font_title, fill=(255, 255, 255, 255), anchor="mm")
             title_y += 50
 
         # Corpo do Texto - Auto-fit inteligente de tipografia
-        body_clean = slide["body"].replace("\u2011", "-").strip()
+        body_clean = _sanitize_render_text(slide["body"])
         body_len = len(body_clean)
         if body_len <= 110:
             body_font_size = 40
@@ -403,7 +437,7 @@ def generate_saint_carousel(
 
         # Rodapé / Chamada (Safe Zone 4:5 e miniatura 1:1 da grade do perfil: Y <= 1200)
         font_footer = _get_font(size=25, bold=True)
-        f_lines = textwrap.wrap(slide["footer"], width=32)
+        f_lines = textwrap.wrap(_sanitize_render_text(slide["footer"]), width=32)
         y_f45 = 1180 if len(f_lines) > 1 else 1195
         for fl in f_lines:
             draw.text((width // 2, y_f45), fl, font=font_footer, fill=(212, 175, 55, 220), anchor="mm")
@@ -433,19 +467,19 @@ def generate_saint_carousel(
 
             # Badge decorativo vertical (safe zone superior TikTok/Shorts: Y >= 280)
             font_v_badge = _get_font(size=28, bold=True)
-            v_draw.text((v_w // 2, 300), slide["badge"], font=font_v_badge, fill=(212, 175, 55, 240), anchor="mm")
+            v_draw.text((v_w // 2, 300), _sanitize_render_text(slide["badge"]), font=font_v_badge, fill=(212, 175, 55, 240), anchor="mm")
             v_draw.line([(v_w // 2 - 80, 330), (v_w // 2 + 80, 330)], fill=(212, 175, 55, 180), width=2)
 
             # Título do Slide vertical
             font_v_title = _get_font(size=44 if slide["is_cover"] else 38, bold=True)
-            v_title_wrapped = textwrap.wrap(slide["title"], width=24)
+            v_title_wrapped = textwrap.wrap(_sanitize_render_text(slide["title"]), width=24)
             v_title_y = 390
             for t_line in v_title_wrapped:
                 v_draw.text((v_w // 2, v_title_y), t_line, font=font_v_title, fill=(255, 255, 255, 255), anchor="mm")
                 v_title_y += 50
 
             # Corpo do Texto vertical - Auto-fit inteligente de tipografia
-            v_body_clean = slide["body"].replace("\u2011", "-").strip()
+            v_body_clean = _sanitize_render_text(slide["body"])
             v_body_len = len(v_body_clean)
             if v_body_len <= 110:
                 v_body_font_size = 38
@@ -479,7 +513,7 @@ def generate_saint_carousel(
 
             # Rodapé decorativo vertical (Safe Zone inferior e lateral: margem >= 160px)
             if slide["is_cover"] or idx == total_slides:
-                v_footer = "Siga para mais bênçãos 🙏" if slide["is_cover"] else "Amém! Deixe sua intenção\nnos comentários ✝️"
+                v_footer = "Siga para mais bênçãos" if slide["is_cover"] else "Amém! Deixe sua intenção\nnos comentários"
                 font_v_footer = _get_font(size=25, bold=True)
                 vf_lines = v_footer.split("\n")
                 y_vf = 1365 if len(vf_lines) > 1 else 1380
@@ -497,7 +531,10 @@ def generate_saint_carousel(
 
     # 4. Geração do áudio exclusivo do carrossel (narração completa + música sacra de fundo)
     if with_audio:
-        narration_full = build_saint_narration_text(saint_name, title_hook, story_text, prayer_text)
+        narration_full = build_saint_narration_text(
+            saint_name, title_hook, story_text, prayer_text,
+            hook_title=hook_title, narrator_style=narrator_style,
+        )
         carousel_audio = generate_carousel_audio(post_dir, narration_text=narration_full)
         if carousel_audio and carousel_audio.is_file():
             # Gera também as versões em micro-vídeo MP4 para publicação com áudio ativo
@@ -522,6 +559,7 @@ def generate_gospel_carousel(
     height: int = 1350,
     generate_video_scenes: bool = True,
     with_audio: bool = True,
+    narrator_style: str = "classic",
 ) -> list[Path]:
     """
     Renderiza Carrossel e Cenas de Vídeo 9:16 dedicados para o Evangelho do Dia:
@@ -579,23 +617,24 @@ def generate_gospel_carousel(
         part1 = raw_passage
         part2 = ""
 
-    title_h = (hook_title or f"O EVANGELHO DE HOJE").upper()
+    title_h = _sanitize_render_text(hook_title or "O que Jesus diz hoje").upper()
+    vp_base = visual_prompt or f"Sacred biblical landscape of {clean_ref} at golden hour dawn"
 
     slides_data = [
         {
             "badge": "EVANGELHO DO DIA",
             "title": title_h,
-            "body": f"Proclamação do Evangelho de Jesus Cristo segundo {evangelist}.\n\n📖 {clean_ref}",
-            "footer": "Deslize para ler a Palavra ➔",
-            "prompt": f"Sacred golden altar with Holy Bible open, celestial sunbeams, ancient reverent church atmosphere, {visual_prompt}",
+            "body": f"{evangelist} — {clean_ref}",
+            "footer": "Deslize para ler a Palavra >>",
+            "prompt": f"{vp_base}, majestic celestial rays, cinematic sacred composition, 8k",
             "is_cover": True,
         },
         {
             "badge": "A PALAVRA DO SENHOR",
             "title": "O Ensinamento de Jesus",
             "body": f'"{part1}"' if not part1.startswith('"') else part1,
-            "footer": "Continua no próximo slide ➔" if part2 else f"— {clean_ref}",
-            "prompt": "Jesus Christ teaching disciples with divine grace and love, biblical sacred atmosphere, warm golden light",
+            "footer": "Continua no próximo slide >>" if part2 else f"— {clean_ref}",
+            "prompt": f"Jesus Christ imparting divine truth, biblical scene inspired by {clean_ref}, warm heavenly sunlight, {vp_base}",
             "is_cover": False,
         },
     ]
@@ -606,7 +645,7 @@ def generate_gospel_carousel(
             "title": "A Voz do Evangelho",
             "body": f'"{part2}"' if not part2.startswith('"') else part2,
             "footer": f"— {clean_ref}",
-            "prompt": "Radiant celestial sunbeams shining over biblical landscape at dawn, holy atmosphere",
+            "prompt": f"Biblical disciples and crowd receiving the Word of God, {clean_ref}, radiant celestial dawn light, {vp_base}",
             "is_cover": False,
         })
 
@@ -616,8 +655,8 @@ def generate_gospel_carousel(
         "badge": "REFLEXÃO DO DIA",
         "title": "Para sua Vida Hoje",
         "body": reflec_text,
-        "footer": "Veja a bênção a seguir ➔",
-        "prompt": "Peaceful morning dawn over tranquil lake and majestic mountains, warm sunbeams of hope",
+        "footer": "Veja a bênção a seguir >>",
+        "prompt": f"Contemplative sacred biblical vista, peaceful rolling hills of Galilee under divine golden sunrise, {clean_ref}",
         "is_cover": False,
     })
 
@@ -626,8 +665,8 @@ def generate_gospel_carousel(
         "badge": "BÊNÇÃO & PAZ",
         "title": "Receba Esta Palavra",
         "body": "Que a Palavra de Cristo habite ricamente em seu coração, guardando sua casa e abençoando toda a sua família.",
-        "footer": "Escreva 'Amém' 🙏 Compartilhe a Boa Nova",
-        "prompt": "Holy dove of peace with gentle divine golden light, blessings falling softly, sacred tranquility",
+        "footer": "Escreva 'Amém' • Compartilhe a Boa Nova",
+        "prompt": f"Heavenly celestial rays descending with sacred blessings and hope, holy peaceful atmosphere, {clean_ref}",
         "is_cover": False,
     })
 
@@ -636,12 +675,24 @@ def generate_gospel_carousel(
     generated_video_scenes: list[Path] = []
 
     scenes_dir = post_dir / "scenes"
+    raw_scenes_dir = post_dir / "raw_scenes"
     if generate_video_scenes:
         scenes_dir.mkdir(parents=True, exist_ok=True)
+        raw_scenes_dir.mkdir(parents=True, exist_ok=True)
 
     for idx, slide in enumerate(slides_data, start=1):
-        bg_p = get_thematic_background(slide["prompt"], reference=f"gospel_{post_id}_{idx}")
+        bg_p = get_thematic_background(
+            slide["prompt"],
+            reference=f"gospel_{clean_ref}",
+            theme="gospel",
+            post_id=post_id,
+            slide_index=idx,
+            narrator_style=narrator_style,
+        )
         current_img = bg_p if (bg_p and bg_p.is_file()) else None
+        if current_img and generate_video_scenes:
+            import shutil
+            shutil.copy2(current_img, raw_scenes_dir / f"raw_{idx:02d}{current_img.suffix or '.jpg'}")
 
         # --- A. Lâmina 4:5 clássica (1080x1350) para Carrossel do Feed ---
         if current_img:
@@ -656,22 +707,23 @@ def generate_gospel_carousel(
 
         # Badge decorativo
         font_badge = _get_font(size=26, bold=True)
-        draw.text((width // 2, 175), slide["badge"], font=font_badge, fill=(212, 175, 55, 230), anchor="mm")
+        draw.text((width // 2, 175), _sanitize_render_text(slide["badge"]), font=font_badge, fill=(212, 175, 55, 230), anchor="mm")
         draw.line([(width // 2 - 80, 205), (width // 2 + 80, 205)], fill=(212, 175, 55, 180), width=2)
 
         # Título
         font_title = _get_font(size=40 if slide["is_cover"] else 36, bold=True)
-        t_lines = textwrap.wrap(slide["title"], width=24)
+        t_lines = textwrap.wrap(_sanitize_render_text(slide["title"]), width=24)
         title_y = 250
         for tl in t_lines:
             draw.text((width // 2, title_y), tl, font=font_title, fill=(255, 255, 255, 255), anchor="mm")
             title_y += 50
 
         # Corpo
-        b_font_sz = 38 if len(slide["body"]) < 140 else 32
+        s_body = _sanitize_render_text(slide["body"])
+        b_font_sz = 38 if len(s_body) < 140 else 32
         font_b = _get_font(size=b_font_sz, bold=False)
         lh = 52 if b_font_sz == 38 else 44
-        b_wrapped = textwrap.wrap(slide["body"], width=28 if b_font_sz == 38 else 32)
+        b_wrapped = textwrap.wrap(s_body, width=28 if b_font_sz == 38 else 32)
         start_by = max(title_y + 40, (height - (len(b_wrapped) * lh)) // 2)
 
         for bl in b_wrapped:
@@ -681,7 +733,7 @@ def generate_gospel_carousel(
 
         # Rodapé
         font_foot = _get_font(size=25, bold=True)
-        f_lines = textwrap.wrap(slide["footer"], width=30)
+        f_lines = textwrap.wrap(_sanitize_render_text(slide["footer"]), width=30)
         yf45 = 1175 if len(f_lines) > 1 else 1190
         for fl in f_lines:
             draw.text((width // 2, yf45), fl, font=font_foot, fill=(212, 175, 55, 220), anchor="mm")
@@ -706,22 +758,22 @@ def generate_gospel_carousel(
 
             # Badge superior (Safe Zone Y=300)
             font_v_badge = _get_font(size=28, bold=True)
-            v_draw.text((v_w // 2, 300), slide["badge"], font=font_v_badge, fill=(212, 175, 55, 240), anchor="mm")
+            v_draw.text((v_w // 2, 300), _sanitize_render_text(slide["badge"]), font=font_v_badge, fill=(212, 175, 55, 240), anchor="mm")
             v_draw.line([(v_w // 2 - 80, 330), (v_w // 2 + 80, 330)], fill=(212, 175, 55, 180), width=2)
 
             # Título (Safe Zone Y=390)
             font_v_title = _get_font(size=44 if slide["is_cover"] else 38, bold=True)
-            vt_lines = textwrap.wrap(slide["title"], width=22)
+            vt_lines = textwrap.wrap(_sanitize_render_text(slide["title"]), width=22)
             v_ty = 390
             for tl in vt_lines:
                 v_draw.text((v_w // 2, v_ty), tl, font=font_v_title, fill=(255, 255, 255, 255), anchor="mm")
                 v_ty += 52
 
             # Corpo
-            v_font_sz = 38 if len(slide["body"]) < 150 else 32
+            v_font_sz = 38 if len(s_body) < 150 else 32
             font_vb = _get_font(size=v_font_sz, bold=False)
             v_lh = 54 if v_font_sz == 38 else 46
-            vb_wrapped = textwrap.wrap(slide["body"], width=24 if v_font_sz == 38 else 28)
+            vb_wrapped = textwrap.wrap(s_body, width=24 if v_font_sz == 38 else 28)
 
             content_h = len(vb_wrapped) * v_lh
             v_start_by = max(v_ty + 50, (1360 + v_ty - content_h) // 2)
@@ -731,7 +783,7 @@ def generate_gospel_carousel(
                 v_start_by += v_lh
 
             # Rodapé (Safe Zone Y=1365-1380)
-            v_foot = "Siga para a Palavra Diária ✝️" if slide["is_cover"] else slide["footer"]
+            v_foot = "Siga para a Palavra Diária" if slide["is_cover"] else _sanitize_render_text(slide["footer"])
             font_vf = _get_font(size=25, bold=True)
             vf_lines = textwrap.wrap(v_foot, width=26)
             y_vf = 1365 if len(vf_lines) > 1 else 1380
@@ -755,7 +807,8 @@ def generate_gospel_carousel(
             text=full_text,
             homily_reflection=homily_reflection,
             key_passage=key_passage,
-            concise=True
+            concise=True,
+            hook_title=hook_title,
         )
         carousel_audio = generate_carousel_audio(post_dir, narration_text=narration_full)
         if carousel_audio and carousel_audio.is_file():
@@ -778,6 +831,7 @@ def generate_prayer_carousel(
     height: int = 1350,
     generate_video_scenes: bool = True,
     with_audio: bool = True,
+    narrator_style: str = "classic",
 ) -> list[Path]:
     """
     Renderiza Carrossel 4:5 e Cenas de Vídeo 9:16 para Grandes Orações, Salmos e Novenas:
@@ -802,20 +856,20 @@ def generate_prayer_carousel(
 
     if is_psalm:
         badge_main = "SALMO DO DIA"
-        default_hook = "30 SEGUNDOS PARA BLINDAR A SUA CASA HOJE"
-        footer_s1 = "Deslize para ler o Salmo ➔"
+        default_hook = "Blinde a sua casa com este Salmo hoje"
+        footer_s1 = "Deslize para ler o Salmo >>"
     elif is_novena:
         m_day = re.search(r"\((\d{1,2})[ºoªa]?\s*dia\)", reference, re.IGNORECASE)
         day_label = f" • {m_day.group(1)}º DIA" if m_day else ""
         badge_main = f"NOVENA LITÚRGICA{day_label}"
-        default_hook = "REZEMOS JUNTOS PELA SUA CAUSA MAIS URGENTE"
-        footer_s1 = "Deslize para rezar a novena ➔"
+        default_hook = "Não desista: rezemos pela sua causa"
+        footer_s1 = "Deslize para rezar a novena >>"
     else:
         badge_main = "ORAÇÃO PODEROSA"
-        default_hook = "COLOQUE A MÃO NO CORAÇÃO E RECEBA ESTA ORAÇÃO"
-        footer_s1 = "Deslize para fazer esta oração ➔"
+        default_hook = "Coloque a mão no coração e reze agora"
+        footer_s1 = "Deslize para fazer esta oração >>"
 
-    title_h = (hook_title or default_hook).upper()
+    title_h = _sanitize_render_text(hook_title or default_hook).upper()
 
     # Limpa texto para body
     clean_body = full_text.strip()
@@ -838,21 +892,23 @@ def generate_prayer_carousel(
         part1 = clean_body
         part2 = ""
 
+    vp_base = visual_prompt or f"Cinematic sacred scene of divine refuge and peace, {clean_ref}"
+
     slides_data = [
         {
             "badge": badge_main,
             "title": title_h,
-            "body": f"Um momento sagrado de paz, refúgio e bênção para você e seu lar.\n\n🕊️ {clean_ref}",
+            "body": _sanitize_render_text(clean_ref),
             "footer": footer_s1,
-            "prompt": visual_prompt or "Cinematic holy sanctuary, soft warm candles glowing, gentle divine rays through stained glass, 8k",
+            "prompt": f"{vp_base}, majestic sacred ambiance, celestial morning light, 8k",
             "is_cover": True,
         },
         {
             "badge": "O SALMO SAGRADO" if is_psalm else "A ORAÇÃO SAGRADA",
             "title": "Momento de Clamor e Fé",
             "body": f'"{part1}"' if not part1.startswith('"') else part1,
-            "footer": "Continua no próximo slide ➔" if part2 else f"— {clean_ref}",
-            "prompt": "Hands united in peaceful reverent prayer, soft golden aura, sacred ambiance, divine grace",
+            "footer": "Continua no próximo slide >>" if part2 else f"— {clean_ref}",
+            "prompt": f"Devout prayer and holy protection inspired by {clean_ref}, divine golden aura, sacred composition, {vp_base}",
             "is_cover": False,
         },
     ]
@@ -863,7 +919,7 @@ def generate_prayer_carousel(
             "title": "A Força da Prece",
             "body": f'"{part2}"' if not part2.startswith('"') else part2,
             "footer": f"— {clean_ref}",
-            "prompt": "Peaceful morning sunlight illuminating tranquil holy chapel altar, celestial rays",
+            "prompt": f"Celestial light breaking through heavens over peaceful home, sacred sanctuary, {clean_ref}, divine refuge",
             "is_cover": False,
         })
 
@@ -871,8 +927,8 @@ def generate_prayer_carousel(
         "badge": "BÊNÇÃO SOBRE O LAR",
         "title": "Paz para sua Família",
         "body": "Que a paz do Altíssimo guarde o seu coração, blindando a sua casa contra todo o mal e derramando saúde e vitória sobre os seus familiares.",
-        "footer": "Escreva 'Amém' nos comentários 🙏",
-        "prompt": "Warm glowing candle flame in peaceful darkness, holy spiritual light of protection and warmth",
+        "footer": "Escreva 'Amém' nos comentários",
+        "prompt": f"Shield of divine heavenly protection, warm golden sacred candlelight, peace over household, {clean_ref}",
         "is_cover": False,
     })
 
@@ -880,8 +936,8 @@ def generate_prayer_carousel(
         "badge": "PARTILHA DE FÉ",
         "title": "Propague Esta Luz",
         "body": "Salve este post para rezar sempre que seu coração precisar de forças e compartilhe no WhatsApp de quem você ama e quer proteger.",
-        "footer": "Siga para receber a oração diária ✝️",
-        "prompt": "Dove of the Holy Spirit soaring in radiant celestial golden clouds, divine peace and hope",
+        "footer": "Siga para receber a oração diária",
+        "prompt": f"Dove of the Holy Spirit with radiant golden halo, celestial clouds, sacred grace and hope, {clean_ref}",
         "is_cover": False,
     })
 
@@ -890,12 +946,40 @@ def generate_prayer_carousel(
     generated_video_scenes: list[Path] = []
 
     scenes_dir = post_dir / "scenes"
+    raw_scenes_dir = post_dir / "raw_scenes"
     if generate_video_scenes:
         scenes_dir.mkdir(parents=True, exist_ok=True)
+        raw_scenes_dir.mkdir(parents=True, exist_ok=True)
+
+    # Prioridade de imagem autêntica para devoções de santos ou Nossa Senhora (usa acervo canônico completo)
+    devotion_saint_imgs: list[Path] = []
+    clean_ref_low = clean_ref.lower()
+    for s_cand in ("imaculada conceição", "imaculada conceicao", "são bento", "sao bento", "são miguel", "sao miguel", "santo expedito", "santo antônio", "santo antonio", "santa rita", "nossa senhora aparecida", "nossa senhora"):
+        if s_cand in clean_ref_low:
+            from src.collector.saints import get_saint_images
+            devotion_saint_imgs = get_saint_images(s_cand, count=len(slides_data))
+            if devotion_saint_imgs:
+                break
 
     for idx, slide in enumerate(slides_data, start=1):
-        bg_p = get_thematic_background(slide["prompt"], reference=f"{source}_{post_id}_{idx}")
+        bg_p = None
+        if devotion_saint_imgs:
+            bg_p = devotion_saint_imgs[(idx - 1) % len(devotion_saint_imgs)]
+        if not bg_p:
+            bg_p = get_thematic_background(
+                slide["prompt"],
+                reference=f"{source}_{clean_ref}",
+                theme=source,
+                post_id=post_id,
+                slide_index=idx,
+                narrator_style=narrator_style,
+            )
+        if not bg_p and devotion_saint_imgs:
+            bg_p = devotion_saint_imgs[0]
         current_img = bg_p if (bg_p and bg_p.is_file()) else None
+        if current_img and generate_video_scenes:
+            import shutil
+            shutil.copy2(current_img, raw_scenes_dir / f"raw_{idx:02d}{current_img.suffix or '.jpg'}")
 
         # --- A. Lâmina 4:5 clássica (1080x1350) para Feed Instagram ---
         if current_img:
@@ -910,22 +994,23 @@ def generate_prayer_carousel(
 
         # Badge decorativo
         font_badge = _get_font(size=26, bold=True)
-        draw.text((width // 2, 175), slide["badge"], font=font_badge, fill=(212, 175, 55, 230), anchor="mm")
+        draw.text((width // 2, 175), _sanitize_render_text(slide["badge"]), font=font_badge, fill=(212, 175, 55, 230), anchor="mm")
         draw.line([(width // 2 - 80, 205), (width // 2 + 80, 205)], fill=(212, 175, 55, 180), width=2)
 
         # Título
         font_title = _get_font(size=40 if slide["is_cover"] else 36, bold=True)
-        t_lines = textwrap.wrap(slide["title"], width=24)
+        t_lines = textwrap.wrap(_sanitize_render_text(slide["title"]), width=24)
         title_y = 250
         for tl in t_lines:
             draw.text((width // 2, title_y), tl, font=font_title, fill=(255, 255, 255, 255), anchor="mm")
             title_y += 50
 
         # Corpo
-        b_font_sz = 38 if len(slide["body"]) < 140 else 32
+        p_body = _sanitize_render_text(slide["body"])
+        b_font_sz = 38 if len(p_body) < 140 else 32
         font_b = _get_font(size=b_font_sz, bold=False)
         lh = 52 if b_font_sz == 38 else 44
-        b_wrapped = textwrap.wrap(slide["body"], width=28 if b_font_sz == 38 else 32)
+        b_wrapped = textwrap.wrap(p_body, width=28 if b_font_sz == 38 else 32)
         start_by = max(title_y + 40, (height - (len(b_wrapped) * lh)) // 2)
 
         for bl in b_wrapped:
@@ -935,7 +1020,7 @@ def generate_prayer_carousel(
 
         # Rodapé
         font_foot = _get_font(size=25, bold=True)
-        f_lines = textwrap.wrap(slide["footer"], width=30)
+        f_lines = textwrap.wrap(_sanitize_render_text(slide["footer"]), width=30)
         yf45 = 1175 if len(f_lines) > 1 else 1190
         for fl in f_lines:
             draw.text((width // 2, yf45), fl, font=font_foot, fill=(212, 175, 55, 220), anchor="mm")
@@ -960,22 +1045,22 @@ def generate_prayer_carousel(
 
             # Badge superior
             font_v_badge = _get_font(size=28, bold=True)
-            v_draw.text((v_w // 2, 300), slide["badge"], font=font_v_badge, fill=(212, 175, 55, 240), anchor="mm")
+            v_draw.text((v_w // 2, 300), _sanitize_render_text(slide["badge"]), font=font_v_badge, fill=(212, 175, 55, 240), anchor="mm")
             v_draw.line([(v_w // 2 - 80, 330), (v_w // 2 + 80, 330)], fill=(212, 175, 55, 180), width=2)
 
             # Título
             font_v_title = _get_font(size=44 if slide["is_cover"] else 38, bold=True)
-            vt_lines = textwrap.wrap(slide["title"], width=22)
+            vt_lines = textwrap.wrap(_sanitize_render_text(slide["title"]), width=22)
             v_ty = 390
             for tl in vt_lines:
                 v_draw.text((v_w // 2, v_ty), tl, font=font_v_title, fill=(255, 255, 255, 255), anchor="mm")
                 v_ty += 52
 
             # Corpo
-            v_font_sz = 38 if len(slide["body"]) < 150 else 32
+            v_font_sz = 38 if len(p_body) < 150 else 32
             font_vb = _get_font(size=v_font_sz, bold=False)
             v_lh = 54 if v_font_sz == 38 else 46
-            vb_wrapped = textwrap.wrap(slide["body"], width=24 if v_font_sz == 38 else 28)
+            vb_wrapped = textwrap.wrap(p_body, width=24 if v_font_sz == 38 else 28)
 
             content_h = len(vb_wrapped) * v_lh
             v_start_by = max(v_ty + 50, (1360 + v_ty - content_h) // 2)
@@ -985,7 +1070,7 @@ def generate_prayer_carousel(
                 v_start_by += v_lh
 
             # Rodapé
-            v_foot = "Siga para a Oração Diária ✝️" if slide["is_cover"] else slide["footer"]
+            v_foot = "Siga para a Oração Diária" if slide["is_cover"] else _sanitize_render_text(slide["footer"])
             font_vf = _get_font(size=25, bold=True)
             vf_lines = textwrap.wrap(v_foot, width=26)
             y_vf = 1365 if len(vf_lines) > 1 else 1380

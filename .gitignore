@@ -32,6 +32,10 @@ output/
 *.tar.gz
 check_*.py
 public_site/
+test_timing.mp3
+data/scenes_video_cache/
+data/vfx/
+data/story_cache/
 
 # Python & IDE
 __pycache__/

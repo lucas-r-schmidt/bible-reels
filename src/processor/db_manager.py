@@ -100,6 +100,9 @@ class DBManager:
                 reach           INTEGER DEFAULT 0,
                 engagement_rate REAL DEFAULT 0.0,
                 watch_time_sec  REAL DEFAULT 0.0,
+                saves           INTEGER DEFAULT 0,
+                avg_watch_sec   REAL DEFAULT 0.0,
+                local_post_id   INTEGER DEFAULT 0,
                 raw_metrics     TEXT DEFAULT '{}',
                 updated_at      TEXT NOT NULL,
                 UNIQUE(buffer_post_id, platform)
@@ -116,15 +119,30 @@ class DBManager:
         self.conn.commit()
 
         # Migração retrocompatível: adiciona colunas se não existirem
-        for col in ("caption", "hook_title", "series_id", "series_day", "part_no", "part_total"):
+        for col in ("caption", "hook_title", "series_id", "series_day", "part_no", "part_total", "narrator_style", "channel_niche"):
             try:
                 if col in ("part_no", "part_total"):
                     col_type = "INTEGER DEFAULT 1"
                 elif col == "series_day":
                     col_type = "INTEGER DEFAULT 0"
+                elif col == "narrator_style":
+                    col_type = "TEXT DEFAULT 'classic'"
+                elif col == "channel_niche":
+                    col_type = "TEXT DEFAULT 'catholic'"
                 else:
                     col_type = "TEXT DEFAULT ''"
                 self.conn.execute(f"ALTER TABLE posts ADD COLUMN {col} {col_type}")
+                self.conn.commit()
+            except sqlite3.OperationalError:
+                pass
+
+        for col, col_type in (
+            ("saves", "INTEGER DEFAULT 0"),
+            ("avg_watch_sec", "REAL DEFAULT 0.0"),
+            ("local_post_id", "INTEGER DEFAULT 0"),
+        ):
+            try:
+                self.conn.execute(f"ALTER TABLE post_metrics ADD COLUMN {col} {col_type}")
                 self.conn.commit()
             except sqlite3.OperationalError:
                 pass
@@ -173,11 +191,12 @@ class DBManager:
             }
             target_sources = source_map.get(source, (source,))
             placeholders = ",".join("?" for _ in target_sources)
+            order_dir = "DESC" if source == "novena" else "ASC"
             rows = self.conn.execute(
                 f"""SELECT v.* FROM verses v
                    LEFT JOIN posts p ON p.verse_id = v.id
                    WHERE p.id IS NULL AND v.source IN ({placeholders})
-                   ORDER BY v.collected_at ASC
+                   ORDER BY v.collected_at {order_dir}
                    LIMIT ?""",
                 (*target_sources, limit),
             ).fetchall()
@@ -224,12 +243,13 @@ class DBManager:
         video_path: str = "",
         caption: str = "",
         hook_title: str = "",
+        channel_niche: str = "catholic",
     ) -> int:
         cur = self.conn.execute(
             """INSERT INTO posts
                (verse_id, formatted_text, hashtags, visual_prompt,
-                image_path, video_path, status, created_at, caption, hook_title)
-               VALUES (?, ?, ?, ?, ?, ?, 'created', ?, ?, ?)""",
+                image_path, video_path, status, created_at, caption, hook_title, channel_niche)
+               VALUES (?, ?, ?, ?, ?, ?, 'created', ?, ?, ?, ?)""",
             (
                 verse_id,
                 formatted_text,
@@ -240,6 +260,7 @@ class DBManager:
                 _now_iso(),
                 caption,
                 hook_title,
+                channel_niche,
             ),
         )
         self.conn.commit()
@@ -275,11 +296,23 @@ class DBManager:
         ).fetchone()
         return dict(row) if row else None
 
-    def update_post_media(self, post_id: int, image_path: str, video_path: str) -> None:
-        self.conn.execute(
-            "UPDATE posts SET image_path = ?, video_path = ? WHERE id = ?",
-            (image_path, video_path, post_id),
-        )
+    def update_post_media(
+        self,
+        post_id: int,
+        image_path: str,
+        video_path: str,
+        narrator_style: str | None = None,
+    ) -> None:
+        if narrator_style:
+            self.conn.execute(
+                "UPDATE posts SET image_path = ?, video_path = ?, narrator_style = ? WHERE id = ?",
+                (image_path, video_path, narrator_style, post_id),
+            )
+        else:
+            self.conn.execute(
+                "UPDATE posts SET image_path = ?, video_path = ? WHERE id = ?",
+                (image_path, video_path, post_id),
+            )
         self.conn.commit()
 
     def delete_post_draft(self, post_id: int) -> bool:
@@ -395,6 +428,7 @@ class DBManager:
         4. Status na fila ('sent' / 'pending') e status na tabela posts ('published' / 'created').
         """
         d_str = f"{target_date.day:02d}/{target_date.month:02d}"
+        target_iso = target_date.isoformat()
         clauses = [
             "(v.reference LIKE ? OR v.text LIKE ?)",
             "(p.caption LIKE ? AND (p.caption LIKE '%#santododia%' OR p.caption LIKE '%santododia%' OR p.hook_title LIKE '%SANTO DO DIA%'))",
@@ -404,8 +438,18 @@ class DBManager:
 
         if saint_name and saint_name.strip():
             clean_name = saint_name.strip()
-            clauses.append("(v.reference LIKE ? OR p.caption LIKE ? OR p.hook_title LIKE ?)")
-            params.extend([f"%{clean_name}%", f"%{clean_name}%", f"%{clean_name.upper()}%"])
+            # Se filtrar por nome, deve ser criado na data-alvo OU conter a menção explícita à data (DD/MM)
+            clauses.append(
+                "((date(p.created_at) = ? OR p.caption LIKE ? OR v.reference LIKE ?) AND (v.reference LIKE ? OR p.caption LIKE ? OR p.hook_title LIKE ?))"
+            )
+            params.extend([
+                target_iso,
+                f"%({d_str})%",
+                f"%({d_str})%",
+                f"%{clean_name}%",
+                f"%{clean_name}%",
+                f"%{clean_name.upper()}%",
+            ])
 
         where_inner = " OR ".join(clauses)
         where_sql = f"v.source = 'saint' AND ({where_inner})"
@@ -426,26 +470,35 @@ class DBManager:
 
         return False, None
 
-    def get_pending_posts(self, limit: int = 10, need_video: bool = False, need_image: bool = False) -> list[dict[str, Any]]:
+    def get_pending_posts(self, limit: int = 10, need_video: bool = False, need_image: bool = False, channel_niche: str | None = None) -> list[dict[str, Any]]:
         # Expira posts antigos pendentes (> 24h) para evitar resgate indevido de conteúdo defasado
         self.conn.execute(
             "UPDATE posts SET status = 'expired' WHERE status = 'created' AND created_at < datetime('now', '-1 day')"
         )
         self.conn.commit()
 
+        params: list[Any] = []
         query = "SELECT * FROM posts WHERE status = 'created' AND created_at >= datetime('now', '-1 day')"
+        if channel_niche:
+            query += " AND COALESCE(channel_niche, 'catholic') = ?"
+            params.append(channel_niche)
         if need_video:
             query += " AND (video_path IS NULL OR video_path = '')"
         elif need_image:
             query += " AND (image_path IS NULL OR image_path = '')"
         query += " ORDER BY id DESC LIMIT ?"
-        rows = self.conn.execute(query, (limit,)).fetchall()
+        params.append(limit)
+        rows = self.conn.execute(query, tuple(params)).fetchall()
         # Se todos já tiverem a mídia filtrada, traz os criados recentes
         if not rows and (need_video or need_image):
-            rows = self.conn.execute(
-                "SELECT * FROM posts WHERE status = 'created' AND created_at >= datetime('now', '-1 day') ORDER BY id DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
+            fallback_params: list[Any] = []
+            fallback_q = "SELECT * FROM posts WHERE status = 'created' AND created_at >= datetime('now', '-1 day')"
+            if channel_niche:
+                fallback_q += " AND COALESCE(channel_niche, 'catholic') = ?"
+                fallback_params.append(channel_niche)
+            fallback_q += " ORDER BY id DESC LIMIT ?"
+            fallback_params.append(limit)
+            rows = self.conn.execute(fallback_q, tuple(fallback_params)).fetchall()
         return [dict(r) for r in rows]
 
     # ── Queue ─────────────────────────────────────────────────────────────
@@ -591,14 +644,18 @@ class DBManager:
         engagement_rate: float = 0.0,
         watch_time_sec: float = 0.0,
         raw_metrics: str = "{}",
+        saves: int = 0,
+        avg_watch_sec: float = 0.0,
+        local_post_id: int = 0,
     ) -> None:
         """Insere ou atualiza métricas de engajamento de um post."""
         self.conn.execute(
             """INSERT INTO post_metrics (
                    buffer_post_id, platform, external_link, sent_at, text_snippet,
                    theme, post_hour, views, likes, comments, shares, reach,
-                   engagement_rate, watch_time_sec, raw_metrics, updated_at
-               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   engagement_rate, watch_time_sec, saves, avg_watch_sec, local_post_id,
+                   raw_metrics, updated_at
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(buffer_post_id, platform) DO UPDATE SET
                    external_link = excluded.external_link,
                    sent_at = CASE WHEN excluded.sent_at != '' THEN excluded.sent_at ELSE post_metrics.sent_at END,
@@ -612,16 +669,79 @@ class DBManager:
                    reach = excluded.reach,
                    engagement_rate = excluded.engagement_rate,
                    watch_time_sec = excluded.watch_time_sec,
+                   saves = excluded.saves,
+                   avg_watch_sec = excluded.avg_watch_sec,
+                   local_post_id = CASE WHEN excluded.local_post_id > 0 THEN excluded.local_post_id ELSE post_metrics.local_post_id END,
                    raw_metrics = excluded.raw_metrics,
                    updated_at = excluded.updated_at
             """,
             (
                 buffer_post_id, platform, external_link, sent_at, text_snippet,
                 theme, post_hour, views, likes, comments, shares, reach,
-                engagement_rate, watch_time_sec, raw_metrics, _now_iso()
+                engagement_rate, watch_time_sec, saves, avg_watch_sec, local_post_id,
+                raw_metrics, _now_iso()
             )
         )
         self.conn.commit()
+
+    def match_local_post_for_metric(self, sent_at: str, text_snippet: str) -> tuple[int, str]:
+        """Correlaciona uma métrica do Buffer com o post local (posts.id) e retorna (post_id, tema_canônico)."""
+        source_to_theme = {
+            "gospel": "gospel",
+            "saint": "saint",
+            "psalm": "psalm",
+            "prayer": "prayer",
+            "novena": "novena",
+            "bible": "faith",
+            "bible_api": "faith",
+            "quotes": "faith",
+            "local_quotes": "faith",
+            "community": "prayer",
+        }
+
+        def _parse_ts(val: str) -> float | None:
+            if not val:
+                return None
+            try:
+                dt = datetime.fromisoformat(val.replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                return dt.timestamp()
+            except Exception:
+                return None
+
+        sent_ts = _parse_ts(sent_at)
+        snippet_key = (text_snippet or "").strip().lower()[:40]
+
+        rows = self.conn.execute(
+            """SELECT p.id, p.published_at, p.created_at, p.caption, p.formatted_text, v.source
+               FROM posts p
+               JOIN verses v ON v.id = p.verse_id
+               WHERE p.status = 'published'
+               ORDER BY p.id DESC LIMIT 300"""
+        ).fetchall()
+
+        best_text_match: tuple[float, int, str] | None = None
+        best_time_match: tuple[float, int, str] | None = None
+
+        for r in rows:
+            pid = int(r["id"])
+            theme = source_to_theme.get(str(r["source"] or "").lower(), "faith")
+            pub_ts = _parse_ts(r["published_at"] or "") or _parse_ts(r["created_at"] or "")
+            diff = abs(sent_ts - pub_ts) if (sent_ts is not None and pub_ts is not None) else 999999.0
+
+            if snippet_key and len(snippet_key) >= 12:
+                haystack = f"{r['caption'] or ''}\n{r['formatted_text'] or ''}".lower()
+                if snippet_key in haystack and diff <= 86400:
+                    if best_text_match is None or diff < best_text_match[0]:
+                        best_text_match = (diff, pid, theme)
+
+            if sent_ts is not None and pub_ts is not None and diff <= 7200:
+                if best_time_match is None or diff < best_time_match[0]:
+                    best_time_match = (diff, pid, theme)
+
+        chosen = best_text_match or best_time_match
+        return (chosen[1], chosen[2]) if chosen else (0, "")
 
     def get_analytics_summary(self) -> dict[str, Any]:
         """Gera resumo consolidado das métricas de todas as redes."""
@@ -632,8 +752,10 @@ class DBManager:
                    COALESCE(SUM(likes), 0) as total_likes,
                    COALESCE(SUM(comments), 0) as total_comments,
                    COALESCE(SUM(shares), 0) as total_shares,
+                   COALESCE(SUM(saves), 0) as total_saves,
                    COALESCE(SUM(reach), 0) as total_reach,
-                   ROUND(AVG(engagement_rate), 2) as avg_engagement_rate
+                   ROUND(AVG(engagement_rate), 2) as avg_engagement_rate,
+                   ROUND(AVG(NULLIF(avg_watch_sec, 0)), 2) as avg_watch_sec
                FROM post_metrics"""
         ).fetchone()
 
@@ -645,7 +767,9 @@ class DBManager:
                    COALESCE(SUM(likes), 0) as likes,
                    COALESCE(SUM(comments), 0) as comments,
                    COALESCE(SUM(shares), 0) as shares,
-                   ROUND(AVG(engagement_rate), 2) as avg_engagement_rate
+                   COALESCE(SUM(saves), 0) as saves,
+                   ROUND(AVG(engagement_rate), 2) as avg_engagement_rate,
+                   ROUND(AVG(NULLIF(avg_watch_sec, 0)), 2) as avg_watch_sec
                FROM post_metrics
                GROUP BY platform"""
         ).fetchall()

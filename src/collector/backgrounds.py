@@ -167,14 +167,19 @@ def _try_fetch_wikimedia_sacred_art(clean_prompt: str, reference: str, cached_fi
     try:
         terms = []
         low = f"{clean_prompt} {reference}".lower()
-        if "maria" in low or "senhora" in low or "madonna" in low:
-            terms.append("Madonna painting")
+        if "imaculada" in low:
+            terms.append("Bartolome Esteban Murillo Immaculate Conception")
+        elif "aparecida" in low:
+            terms.append("Our Lady of Aparecida")
+        elif "maria" in low or "senhora" in low or "madonna" in low:
+            terms.append("Madonna Child painting Raphael")
+            terms.append("Madonna sacred painting Sassoferrato")
         elif "jesus" in low or "cristo" in low or "evangelho" in low:
-            terms.append("Jesus Christ painting")
+            terms.append("Jesus Christ sacred painting")
         elif "anjo" in low or "arcanjo" in low or "miguel" in low:
-            terms.append("Archangel Michael painting")
+            terms.append("Archangel Michael Guido Reni")
         elif "salmo" in low or "oracao" in low or "oração" in low:
-            terms.append("Biblical prayer painting")
+            terms.append("Biblical prayer Rembrandt sacred painting")
         else:
             terms.append("Caravaggio sacred painting")
 
@@ -189,6 +194,9 @@ def _try_fetch_wikimedia_sacred_art(clean_prompt: str, reference: str, cached_fi
         if resp.status_code == 200:
             pages = resp.json().get("query", {}).get("pages", {})
             for page in pages.values():
+                title = page.get("title", "")
+                if any(bad in title.lower() for bad in ("munch", "edvard", "nude", "naked", "erotic", "scandal")):
+                    continue
                 info = page.get("imageinfo", [{}])[0]
                 img_url = info.get("url")
                 width = info.get("width", 0)
@@ -219,12 +227,13 @@ def _try_fetch_wikimedia_sacred_art(clean_prompt: str, reference: str, cached_fi
     return None
 
 
-def _try_fetch_stock_vertical(clean_prompt: str, reference: str, cached_file: Path) -> Path | None:
+def _try_fetch_stock_vertical(clean_prompt: str, reference: str, cached_file: Path, channel_niche: str | None = None) -> Path | None:
     """4ª Opção: Pexels / Pixabay API para imagens verticais de alta resolução."""
+    is_gospel = (channel_niche or "").lower().strip() == "gospel"
     # A. Pexels API
     if PEXELS_API_KEY:
         try:
-            query = "church candle stained glass sanctuary cross"
+            query = "nature sunrise mountains landscape morning light" if is_gospel else "church candle stained glass sanctuary cross"
             url = f"https://api.pexels.com/v1/search?query={quote(query)}&orientation=portrait&per_page=10"
             resp = requests.get(url, headers={"Authorization": PEXELS_API_KEY}, timeout=12)
             if resp.status_code == 200:
@@ -252,7 +261,7 @@ def _try_fetch_stock_vertical(clean_prompt: str, reference: str, cached_file: Pa
     # B. Pixabay API
     if PIXABAY_API_KEY:
         try:
-            query = "church sanctuary stained glass prayer"
+            query = "nature sunrise mountains open sky peace" if is_gospel else "church sanctuary stained glass prayer"
             url = f"https://pixabay.com/api/?key={PIXABAY_API_KEY}&q={quote(query)}&image_type=photo&orientation=vertical&per_page=10"
             resp = requests.get(url, timeout=12)
             if resp.status_code == 200:
@@ -280,16 +289,12 @@ def _try_fetch_stock_vertical(clean_prompt: str, reference: str, cached_file: Pa
     return None
 
 
-def _try_fetch_unsplash_fallback(clean_prompt: str, reference: str, cached_file: Path) -> Path | None:
+def _try_fetch_unsplash_fallback(clean_prompt: str, reference: str, cached_file: Path, channel_niche: str | None = None) -> Path | None:
     """5ª Opção: Acervo curado Unsplash de alta resolução para redundância total."""
+    is_gospel = (channel_niche or "").lower().strip() == "gospel"
     try:
-        fallbacks = [
-            # Arte Sacra & Atmosfera Litúrgica (Velas, Vitrais, Catedral)
-            "https://images.unsplash.com/photo-1548625361-16a70a8d8745?w=1080&h=1920&fit=crop",  # Luz divina e velas no altar
-            "https://images.unsplash.com/photo-1519817650390-64a93db51149?w=1080&h=1920&fit=crop",  # Vitral sacro e raios de sol
-            "https://images.unsplash.com/photo-1438232992991-995b7058bbb3?w=1080&h=1920&fit=crop",  # Bíblia sagrada sob luz de velas
-            "https://images.unsplash.com/photo-1507692049790-de58290a4334?w=1080&h=1920&fit=crop",  # Catedral e teto gótico celestial
-            # Natureza Celestial Bíblica (Montanhas, Alvorada, Luz Divina)
+        nature_fallbacks = [
+            # Natureza Celestial Bíblica (Montanhas, Alvorada, Luz Divina, Sem ícones)
             "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=1080&h=1920&fit=crop",  # Montanhas e amanhecer
             "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=1080&h=1920&fit=crop",  # Mar sereno ao entardecer
             "https://images.unsplash.com/photo-1437719417032-8595fd9e9dc6?w=1080&h=1920&fit=crop",  # Floresta com raios divinos
@@ -299,6 +304,14 @@ def _try_fetch_unsplash_fallback(clean_prompt: str, reference: str, cached_file:
             "https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=1080&h=1920&fit=crop",  # Vale verdejante e paz
             "https://images.unsplash.com/photo-1500534314209-a25ddb2bd429?w=1080&h=1920&fit=crop",  # Céu aberto e caminho sereno
         ]
+        catholic_fallbacks = [
+            # Arte Sacra & Atmosfera Litúrgica (Velas, Vitrais, Catedral)
+            "https://images.unsplash.com/photo-1548625361-16a70a8d8745?w=1080&h=1920&fit=crop",  # Luz divina e velas no altar
+            "https://images.unsplash.com/photo-1519817650390-64a93db51149?w=1080&h=1920&fit=crop",  # Vitral sacro e raios de sol
+            "https://images.unsplash.com/photo-1438232992991-995b7058bbb3?w=1080&h=1920&fit=crop",  # Bíblia sagrada sob luz de velas
+            "https://images.unsplash.com/photo-1507692049790-de58290a4334?w=1080&h=1920&fit=crop",  # Catedral e teto gótico celestial
+        ]
+        fallbacks = nature_fallbacks if is_gospel else (catholic_fallbacks + nature_fallbacks)
         pick_idx = int(hashlib.md5((reference or clean_prompt).encode("utf-8")).hexdigest(), 16) % len(fallbacks)
         unsplash_url = fallbacks[pick_idx]
 
@@ -321,50 +334,95 @@ def _try_fetch_unsplash_fallback(clean_prompt: str, reference: str, cached_file:
     return None
 
 
+def _is_cached_ai_image(file_path: Path) -> bool:
+    """Verifica no PROVENANCE.jsonl se o arquivo foi realmente gerado por modelo de IA."""
+    if not PROVENANCE_FILE.is_file():
+        return False
+    try:
+        fname = file_path.name
+        with open(PROVENANCE_FILE, "r", encoding="utf-8") as f:
+            for line in reversed(f.readlines()):
+                if fname in line:
+                    data = json.loads(line)
+                    if data.get("file") == fname:
+                        return data.get("provider") in ("cloudflare_workers_ai", "huggingface")
+    except Exception:
+        pass
+    return False
+
+
 def get_thematic_background(
     visual_prompt: str,
     reference: str = "",
     theme: str = "general",
     post_id: int | None = None,
     slide_index: int | None = None,
+    narrator_style: str = "classic",
+    ai_only: bool = False,
+    channel_niche: str | None = None,
 ) -> Path | None:
     """
     Obtém uma imagem de fundo 9:16 (1080x1920) em cascata resiliente de 5 etapas:
     1º: Cloudflare Workers AI (FLUX.1 Schnell nativo 9:16)
     2º: Hugging Face Serverless (FLUX.1 Schnell)
-    3º: Wikimedia Commons Sacred Art (Domínio público / CC0 / CC BY)
-    4º: Pexels / Pixabay API (Stock vertical comercial)
-    5º: Unsplash (Fallback fotográfico curado rotativo)
+    3º: Wikimedia Commons Sacred Art (Domínio público / CC0 / CC BY) [apenas Católico]
+    4º: Pexels / Pixabay API (Stock vertical comercial, filtrado por nicho)
+    5º: Unsplash (Fallback fotográfico curado rotativo por nicho)
     """
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    is_gospel = (channel_niche or "").lower().strip() == "gospel"
 
     clean_prompt = (visual_prompt or "").strip()
     if not clean_prompt:
-        clean_prompt = f"Serene cinematic sacred landscape, peaceful celestial sunlight, holy divine atmosphere, inspiring {reference}"
+        if is_gospel:
+            clean_prompt = f"Majestic modern nature landscape, radiant morning sunlight over mountains, peaceful hope, inspiring {reference}"
+        else:
+            clean_prompt = f"Serene cinematic sacred landscape, peaceful celestial sunlight, holy divine atmosphere, inspiring {reference}"
 
-    # Chave de cache inclui referência, post_id e slide_index para garantir que cada post/lâmina tenha arte própria
-    cache_key = f"{clean_prompt}_{reference}_{post_id or ''}_{slide_index or ''}"
+    # Chave de cache inclui nicho, referência, post_id, slide_index e estilo 3D quando aplicável
+    niche_tag = f"_{channel_niche.lower()}" if channel_niche else ""
+    style_tag = f"_{narrator_style}" if narrator_style in ("mascot", "first_person") else ""
+    cache_key = f"{clean_prompt}_{reference}_{post_id or ''}_{slide_index or ''}{niche_tag}{style_tag}"
     p_hash = hashlib.md5(cache_key.strip().lower().encode("utf-8")).hexdigest()[:16]
     cached_file = CACHE_DIR / f"bg_{p_hash}.jpg"
     if cached_file.is_file() and cached_file.stat().st_size > 15000:
-        return cached_file
+        if not ai_only or _is_cached_ai_image(cached_file):
+            return cached_file
 
-    # Variação estilística sagrada rotativa para quebrar monotonia visual
+    # Variação estilística rotativa conforme nicho do canal
     seed = int(hashlib.md5(cache_key.encode("utf-8")).hexdigest()[:8], 16)
-    styles = [
-        "cinematic biblical photography, golden hour morning light, volumetric holy rays, 8k",
-        "classical Renaissance sacred masterpiece, reverent oil painting, Caravaggio chiaroscuro lighting, fine detail",
-        "majestic biblical landscape at dawn, tranquil holy atmosphere, celestial sunbeams piercing soft clouds, 8k",
-        "ancient sacred sanctuary, radiant stained glass cathedral illumination, glowing divine ambiance, 8k",
-        "peaceful celestial atmosphere of divine grace, ethereal golden particles, reverent serenity, masterpiece",
-    ]
-    style_suffix = styles[seed % len(styles)]
+    if narrator_style in ("mascot", "first_person"):
+        style_suffix = (
+            "stylized 3D animated film aesthetic, expressive cinematic 3D character render, "
+            "sacred cinematic biblical scene, soft subsurface scattering, warm golden divine lighting, 8k"
+        )
+    elif is_gospel:
+        gospel_styles = [
+            "cinematic photography of majestic mountains at sunrise, golden morning light, volumetric holy sunbeams, hope and serenity, 8k vertical 9:16, no statues, no icons, no stained glass",
+            "open landscape at dawn, tranquil holy atmosphere, celestial sunbeams piercing soft clouds, radiant faith, 8k vertical 9:16, no text, no cross",
+            "warm golden morning light on open Bible on rustic wooden table, peaceful devotional morning atmosphere, 8k vertical 9:16, no icons",
+            "peaceful golden sky at dusk, warm celestial light, reverent serene hope, majestic divine peace, 8k vertical 9:16, no statues",
+            "majestic green valley, peaceful river under clear radiant sky, blooming nature, divine provision, 8k vertical 9:16, no text",
+        ]
+        style_suffix = gospel_styles[seed % len(gospel_styles)]
+    else:
+        catholic_styles = [
+            "cinematic biblical photography, golden hour morning light, volumetric holy rays, 8k",
+            "classical Renaissance sacred masterpiece, reverent oil painting, Caravaggio chiaroscuro lighting, fine detail",
+            "majestic biblical landscape at dawn, tranquil holy atmosphere, celestial sunbeams piercing soft clouds, 8k",
+            "ancient sacred sanctuary, radiant stained glass cathedral illumination, glowing divine ambiance, 8k",
+            "peaceful celestial atmosphere of divine grace, ethereal golden particles, reverent serenity, masterpiece",
+        ]
+        style_suffix = catholic_styles[seed % len(catholic_styles)]
 
+    # Refinamento estético puramente positivo (FLUX.1 não aceita prompt negativo na string)
+    positive_aesthetic = ", serene peaceful facial expression, gentle reverence, closed mouth in silent prayer, noble graceful features, pristine anatomy, sharp focus, 8k"
+    negative_clause = ", no statues, no icons, no stained glass, no crucifix" if is_gospel else ""
     full_prompt = (
-        f"{clean_prompt}, {style_suffix}, vertical 9:16 aspect ratio, masterpiece, no text, no words, no watermark"
+        f"{clean_prompt}, {style_suffix}, vertical 9:16 aspect ratio, masterpiece, no text, no words, no watermark{negative_clause}{positive_aesthetic}"
     )
 
-    log.info(f"Buscando/gerando fundo temático para '{reference or clean_prompt[:35]}...' (seed={seed % 10000})")
+    log.info(f"Buscando/gerando fundo temático ({'GOSPEL' if is_gospel else 'CATÓLICO'}) para '{reference or clean_prompt[:35]}...' (seed={seed % 10000})")
 
     # 1. Cloudflare Workers AI (FLUX.1 Schnell)
     bg = _try_generate_cloudflare_flux(full_prompt, cached_file)
@@ -376,15 +434,20 @@ def get_thematic_background(
     if bg:
         return bg
 
-    # 3. Wikimedia Commons Sacred Art (com validação de licença comercial)
-    bg = _try_fetch_wikimedia_sacred_art(clean_prompt, reference, cached_file)
+    if ai_only:
+        log.info(f"Modo ai_only=True: modelos generativos falharam ou sem cota para '{reference}'. Abortando fallback generico.")
+        return None
+
+    # 3. Wikimedia Commons Sacred Art (apenas Católico; Gospel nunca usa ícones/arte sacra medieval)
+    if not is_gospel:
+        bg = _try_fetch_wikimedia_sacred_art(clean_prompt, reference, cached_file)
+        if bg:
+            return bg
+
+    # 4. Pexels / Pixabay API (filtrado por nicho)
+    bg = _try_fetch_stock_vertical(clean_prompt, reference, cached_file, channel_niche=channel_niche)
     if bg:
         return bg
 
-    # 4. Pexels / Pixabay API
-    bg = _try_fetch_stock_vertical(clean_prompt, reference, cached_file)
-    if bg:
-        return bg
-
-    # 5. Fallback Unsplash (com seleção rotativa por referência)
-    return _try_fetch_unsplash_fallback(clean_prompt, cache_key, cached_file)
+    # 5. Fallback Unsplash (filtrado por nicho)
+    return _try_fetch_unsplash_fallback(clean_prompt, cache_key, cached_file, channel_niche=channel_niche)

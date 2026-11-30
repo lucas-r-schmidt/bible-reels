@@ -7,12 +7,15 @@ Suporta vozes:
   - pt-BR-FranciscaNeural (Voz feminina suave e acolhedora)
 """
 import asyncio
+import base64
+import html
 from pathlib import Path
 import re
 import subprocess
 import edge_tts
+import requests
 
-from config.settings import TTS_PROVIDER
+from config.settings import GOOGLE_TTS_API_KEY, GOOGLE_TTS_VOICE_TYPE, TTS_PROVIDER
 from src.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -21,29 +24,59 @@ DEFAULT_VOICE = "pt-BR-AntonioNeural"
 _warned_edge_tts = False
 
 
-def select_voice_profile(source: str = "", reference: str = "", text: str = "") -> tuple[str, str, str]:
+def select_voice_profile(
+    source: str = "",
+    reference: str = "",
+    text: str = "",
+    narrator_style: str = "",
+    channel_niche: str = "catholic",
+) -> tuple[str, str, str]:
     """
-    Retorna o perfil ideal de locução neural (voz, rate, pitch) para Edge-TTS:
-    - Marianas / Santas / Novenas Marianas: pt-BR-FranciscaNeural (suave e solene, rate=-4%, pitch=-1Hz)
-    - Evangelho do Dia / Salmos / Grandes Orações: pt-BR-AntonioNeural (solene e profundo, rate=-5%, pitch=-2Hz)
-    - Santo do Dia (narrativa biográfica e testemunho): pt-BR-AntonioNeural (envolvente, rate=-2%, pitch=-1Hz)
-    - Padrão geral: pt-BR-AntonioNeural (rate=0%, pitch=0Hz)
+    Retorna o perfil ideal de locução neural (voz, rate, pitch) conforme matriz editorial:
+    1. Evangelho do Dia: Masculina solene (pt-BR-AntonioNeural -> Chirp3-HD-Fenrir / Neural2-B)
+    2. Salmo do Dia: Masculina solene reflexiva
+    3. Santo do Dia: Alternada (Feminina para santas/marianas; Masculina para santos homens)
+    4. Orações & Novenas: Feminina para invocações marianas/santas; Masculina para orações canônicas gerais
     """
     comb = f"{source} {reference} {text}".lower()
-    is_marian = any(k in comb for k in ("maria", "senhora", "nossa senhora", "aparecida", "fátima", "fatima", "madonna", "rosário", "rosario"))
-    is_female_saint = any(k in comb for k in ("santa ", "beata ", "madre ", "teresa", "rita", "dulce", "clara", "monica", "mônica", "irmã"))
+    style_norm = (narrator_style or "").strip().lower()
+    is_gospel = (channel_niche or "").lower().strip() == "gospel"
 
-    if is_marian or is_female_saint:
-        return "pt-BR-FranciscaNeural", "-4%", "-1Hz"
+    # 0. Modo mascote fixo (Mentor Davi no Gospel / Frei Lucas no Católico)
+    if style_norm == "mascot":
+        return ("pt-BR-AntonioNeural", "-4%", "-2Hz") if is_gospel else ("pt-BR-AntonioNeural", "-5%", "-2Hz")
 
+    # 1. Regra estrita: Evangelho do Dia sempre masculina solene
     if source in ("gospel", "evangelho") or "evangelho" in comb:
         return "pt-BR-AntonioNeural", "-5%", "-2Hz"
 
-    if source in ("prayer", "psalm", "novena") or any(k in comb for k in ("salmo", "oração", "oracao", "novena")):
+    # 2. Regra estrita: Salmo do Dia sempre masculina solene
+    if source in ("psalm", "salmo") or any(k in comb for k in ("salmo", "salmos", "sl ")):
         return "pt-BR-AntonioNeural", "-5%", "-2Hz"
 
-    if source in ("saint", "santo") or "santo do dia" in comb:
+    # 3. Detecção de figura feminina / mariana para Santo do Dia, Orações e Novenas
+    female_saint_terms = (
+        r"\b(santa|beata|madre|irmã|irma|virgem|senhora|nossa senhora|aparecida|"
+        r"fátima|fatima|madonna|rosário|rosario|maria|catarina|rita|dulce|clara|"
+        r"teresa|teresinha|monica|mônica|helena|cecilia|cecília|lucia|lúcia|faustina|ines|inês)\b"
+    )
+    is_female = bool(re.search(female_saint_terms, comb))
+
+    # 4. Santo do Dia: Alterna voz conforme o gênero do santo
+    if (
+        source in ("saint", "santo")
+        or "santo do dia" in comb
+        or any(k in (reference or "").lower() for k in ("santo", "santa", "são", "sao", "beato", "beata"))
+    ):
+        if is_female:
+            return "pt-BR-FranciscaNeural", "-4%", "-1Hz"
         return "pt-BR-AntonioNeural", "-2%", "-1Hz"
+
+    # 5. Orações e Novenas: feminina se mariana/santa; masculina se geral/homem
+    if source in ("prayer", "novena") or any(k in comb for k in ("oração", "oracao", "novena")):
+        if is_female:
+            return "pt-BR-FranciscaNeural", "-4%", "-1Hz"
+        return "pt-BR-AntonioNeural", "-5%", "-2Hz"
 
     return DEFAULT_VOICE, "+0%", "+0Hz"
 
@@ -225,6 +258,148 @@ def normalize_years_for_speech(text: str) -> str:
     return text
 
 
+PHONETIC_AND_ACCENT_MAP: dict[str, str] = {
+    "parabola": "parábola",
+    "parabolas": "parábolas",
+    "discipulo": "discípulo",
+    "discipulos": "discípulos",
+    "apostolo": "apóstolo",
+    "apostolos": "apóstolos",
+    "versiculo": "versículo",
+    "versiculos": "versículos",
+    "capitulo": "capítulo",
+    "capitulos": "capítulos",
+    "espirito": "espírito",
+    "espiritos": "espíritos",
+    "sacrificio": "sacrifício",
+    "sacrificios": "sacrifícios",
+    "beneficio": "benefício",
+    "beneficios": "benefícios",
+    "oraculo": "oráculo",
+    "oraculos": "oráculos",
+    "prodigio": "prodígio",
+    "prodigios": "prodígios",
+    "canonico": "canônico",
+    "canonicos": "canônicos",
+    "santissimo": "santíssimo",
+    "altissimo": "altíssimo",
+    "bencao": "bênção",
+    "bencaos": "bênçãos",
+    "benção": "bênção",
+    "bençãos": "bênçãos",
+    "misericordia": "misericórdia",
+    "misericordias": "misericórdias",
+    "providencia": "providência",
+    "paciencia": "paciência",
+    "gloria": "glória",
+    "glorias": "glórias",
+    "graca": "graça",
+    "gracas": "graças",
+    "oracao": "oração",
+    "oracoes": "orações",
+    "coracao": "coração",
+    "coracoes": "corações",
+    "comunhao": "comunhão",
+    "ressurreicao": "ressurreição",
+    "crucificacao": "crucificação",
+    "propiciacao": "propiciação",
+    "expiacao": "expiação",
+    "intercessao": "intercessão",
+    "consagracao": "consagração",
+    "perdao": "perdão",
+    "salvacao": "salvação",
+    "tentacao": "tentação",
+    "tentacoes": "tentações",
+    "tribulacao": "tribulação",
+    "tribulacoes": "tribulações",
+    "visao": "visão",
+    "visoes": "visões",
+    "aflicao": "aflição",
+    "aflicoes": "aflições",
+    "reconciliacao": "reconciliação",
+    "santificacao": "santificação",
+    "anunciacao": "anunciação",
+    "assuncao": "assunção",
+    "amem": "amém",
+    "santuario": "santuário",
+    "santuarios": "santuários",
+    "tabernaculo": "tabernáculo",
+    "tabernaculos": "tabernáculos",
+    "calice": "cálice",
+    "hostia": "hóstia",
+    "evangelho": "Evangelho",
+    "evangelista": "evangelista",
+    "evangelistas": "evangelistas",
+    "biblia": "Bíblia",
+    "jerusalem": "Jerusalém",
+    "belem": "Belém",
+    "nazare": "Nazaré",
+    "galileia": "Galileia",
+    "galiléia": "Galileia",
+    "cafarnaum": "Cafarnaum",
+    "jordao": "Jordão",
+    "salomao": "Salomão",
+    "abraao": "Abraão",
+    "canaa": "Canaã",
+    "simao": "Simão",
+    "tome": "Tomé",
+    "isaias": "Isaías",
+    "moises": "Moisés",
+    "farao": "Faraó",
+    "genesis": "Gênesis",
+    "exodo": "Êxodo",
+    "levitico": "Levítico",
+    "numeros": "Números",
+    "deuteronomio": "Deuteronômio",
+}
+
+_PHONETIC_PATTERN = re.compile(
+    r"\b(" + "|".join(re.escape(k) for k in PHONETIC_AND_ACCENT_MAP.keys()) + r")\b",
+    re.IGNORECASE,
+)
+
+
+def _match_case(src: str, tgt: str) -> str:
+    """Preserva a capitalização original (tudo maiúsculo, capitalizado ou minúsculo, exceto nomes próprios)."""
+    if src.isupper():
+        return tgt.upper()
+    if tgt and tgt[0].isupper():
+        return tgt
+    if src and src[0].isupper():
+        return tgt.capitalize()
+    return tgt.lower()
+
+
+def normalize_pronunciation_and_accents(text: str) -> str:
+    """
+    Corrige acentuação ausente, pronúncias distorcidas e abreviações litúrgicas/bíblicas:
+    - Palavras sem acento que o TTS lê oxítonas ('parabola' -> 'parábola', 'discipulo' -> 'discípulo')
+    - Nomes bíblicos e topônimos ('jerusalem' -> 'Jerusalém', 'moises' -> 'Moisés')
+    - Abreviações litúrgicas ('v. 12' -> 'versículo 12', 'cap. 5' -> 'capítulo 5', 'séc. IV' -> 'século IV')
+    - Termos sacros ('YHWH' / 'Yahweh' -> 'Javé')
+    """
+    if not text:
+        return ""
+
+    # 1. Abreviações que os motores TTS soletram ou leem errado
+    text = re.sub(r"\b[vV][sS]\.\s*(\d+)", r"versículos \1", text)
+    text = re.sub(r"\b[vV]\.\s*(\d+)", r"versículo \1", text)
+    text = re.sub(r"\b[cC]ap\.\s*(\d+)", r"capítulo \1", text)
+    text = re.sub(r"\b[sS]éc\.\s*([IVXLCDM\d]+)", r"século \1", text)
+    text = re.sub(r"\b[dD]\.[cC]\.", "depois de Cristo", text)
+    text = re.sub(r"\b[aA]\.[cC]\.", "antes de Cristo", text)
+    text = re.sub(r"\b[cC]f\.\b", "conforme", text)
+    text = re.sub(r"\b[pP]\.[eE]x\.\b", "por exemplo", text)
+    text = re.sub(r"\b[eE]tc\.\b", "e assim por diante", text)
+    text = re.sub(r"\b(YHWH|Yahweh|Iahweh)\b", "Javé", text, flags=re.IGNORECASE)
+
+    # 2. Substituição fonética e de acentuação de vocábulos
+    return _PHONETIC_PATTERN.sub(
+        lambda m: _match_case(m.group(1), PHONETIC_AND_ACCENT_MAP[m.group(1).lower()]),
+        text,
+    )
+
+
 def clean_text_for_speech(raw_text: str) -> str:
     """Limpa hashtags e converte referências bíblicas e anos para uma leitura falada humana."""
     # 1. Remove hashtags das redes sociais
@@ -244,11 +419,14 @@ def clean_text_for_speech(raw_text: str) -> str:
     # 5. Converte intervalos e menções de anos (ex: 1569 -1570 -> de 1569 a 1570)
     text = normalize_years_for_speech(text)
 
-    # 6. Remove traços decorativos restantes
+    # 6. Normaliza vocábulos e acentos para pronúncia impecável no TTS
+    text = normalize_pronunciation_and_accents(text)
+
+    # 7. Remove traços decorativos restantes
     text = text.replace("—", " ").replace("–", " ")
     text = re.sub(r"(?<!\d)-(?!\d)", " ", text)
 
-    # 7. Normaliza pontuação e espaços múltiplos
+    # 8. Normaliza pontuação e espaços múltiplos
     text = re.sub(r"\.+", ".", text)
     text = re.sub(r"\s*,\s*", ", ", text)
     text = re.sub(r"\s*\.\s*", ". ", text)
@@ -392,6 +570,148 @@ async def _async_generate_speech(
     return False, []
 
 
+def _map_google_voice(edge_voice: str, voice_type: str = "") -> str:
+    """Mapeia voz Edge-TTS para voz oficial Google Cloud TTS pt-BR (Chirp3-HD, Neural2 ou WaveNet)."""
+    vtype = (voice_type or GOOGLE_TTS_VOICE_TYPE or "neural2").strip()
+    if vtype.startswith("pt-BR-"):
+        return vtype
+    if (edge_voice or "").startswith("pt-BR-Chirp") or (edge_voice or "").startswith("pt-BR-Neural"):
+        return edge_voice
+
+    is_female = any(k in (edge_voice or "").lower() for k in ("francisca", "thalita", "kore", "aoede", "neural2-a", "wavenet-a"))
+    vtype_low = vtype.lower()
+    if "chirp" in vtype_low:
+        return "pt-BR-Chirp3-HD-Kore" if is_female else "pt-BR-Chirp3-HD-Fenrir"
+    if vtype_low == "wavenet":
+        return "pt-BR-Wavenet-A" if is_female else "pt-BR-Wavenet-B"
+    return "pt-BR-Neural2-A" if is_female else "pt-BR-Neural2-B"
+
+
+def _parse_google_speaking_rate(rate: str) -> float:
+    m = re.search(r"([+-]?\d+(?:\.\d+)?)\s*%", rate or "")
+    if not m:
+        return 1.0
+    val = 1.0 + (float(m.group(1)) / 100.0)
+    return max(0.75, min(1.35, round(val, 3)))
+
+
+def _parse_google_pitch(pitch: str) -> float:
+    m = re.search(r"([+-]?\d+(?:\.\d+)?)", pitch or "")
+    if not m:
+        return 0.0
+    # Converte ajuste suave em Hz (~-2Hz) para semitons leves (-1.0)
+    val = float(m.group(1)) * 0.5
+    return max(-4.0, min(4.0, round(val, 2)))
+
+
+def _build_google_ssml_with_marks(clean_text: str) -> tuple[str, list[str]]:
+    """Quebra o texto em frases naturais e insere <mark name="sN"/> para sincronia Karaoke."""
+    raw_sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", clean_text) if s.strip()]
+    if not raw_sents:
+        raw_sents = [clean_text]
+    parts = [f'<mark name="s{idx}"/>{html.escape(seg)}' for idx, seg in enumerate(raw_sents)]
+    return f"<speak>{' '.join(parts)}</speak>", raw_sents
+
+
+def _generate_google_tts(
+    text: str,
+    output_path: Path,
+    voice: str,
+    rate: str = "+0%",
+    pitch: str = "+0Hz",
+    api_key: str | None = None,
+) -> tuple[bool, list[tuple[float, float, str]]]:
+    """Sintetiza áudio MP3 + timestamps de frase via Google Cloud Text-to-Speech API (v1beta1 REST)."""
+    eff_key = (GOOGLE_TTS_API_KEY if api_key is None else api_key).strip()
+    if not eff_key:
+        return False, []
+
+    clean = clean_text_for_speech(text)
+    if not clean:
+        return False, []
+
+    g_voice = _map_google_voice(voice)
+    speaking_rate = _parse_google_speaking_rate(rate)
+    g_pitch = _parse_google_pitch(pitch)
+    ssml, raw_sents = _build_google_ssml_with_marks(clean)
+
+    audio_config: dict[str, Any] = {
+        "audioEncoding": "MP3",
+        "speakingRate": speaking_rate,
+    }
+    if "chirp" not in g_voice.lower():
+        audio_config["pitch"] = g_pitch
+
+    payload = {
+        "input": {"ssml": ssml},
+        "voice": {"languageCode": "pt-BR", "name": g_voice},
+        "audioConfig": audio_config,
+        "enableTimePointing": ["SSML_MARK"],
+    }
+
+    try:
+        resp = requests.post(
+            f"https://texttospeech.googleapis.com/v1beta1/text:synthesize?key={eff_key}",
+            json=payload,
+            timeout=25,
+        )
+        if resp.status_code != 200:
+            err_snip = resp.text[:220].replace("\n", " ")
+            log.warning(f"Google Cloud TTS HTTP {resp.status_code}: {err_snip}")
+            return False, []
+
+        data = resp.json()
+        audio_b64 = data.get("audioContent") or ""
+        if not audio_b64:
+            return False, []
+        audio_bytes = base64.b64decode(audio_b64)
+        if len(audio_bytes) <= 500:
+            return False, []
+
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_bytes(audio_bytes)
+
+        total_dur = _get_audio_duration_seconds(output_path)
+        if total_dur <= 0:
+            total_dur = max(2.0, len(clean.split()) / 2.5)
+
+        tp_map: dict[str, float] = {}
+        for tp in data.get("timepoints") or []:
+            mname = tp.get("markName")
+            tsec = tp.get("timeSeconds")
+            if isinstance(mname, str) and isinstance(tsec, (int, float)):
+                tp_map[mname] = float(tsec)
+
+        sentences: list[tuple[float, float, str]] = []
+        if tp_map:
+            starts = [tp_map.get(f"s{i}", None) for i in range(len(raw_sents))]
+            for i, seg in enumerate(raw_sents):
+                st = starts[i] if starts[i] is not None else (0.0 if i == 0 else sentences[-1][0] + sentences[-1][1])
+                nxt = None
+                for j in range(i + 1, len(raw_sents)):
+                    if starts[j] is not None:
+                        nxt = starts[j]
+                        break
+                end = nxt if nxt is not None else total_dur
+                dur_seg = max(0.35, end - st)
+                sentences.append((st, dur_seg, seg))
+        else:
+            # Fallback proporcional para modelos sem timepoints SSML (como Chirp3-HD)
+            total_chars = sum(max(1, len(s)) for s in raw_sents)
+            curr_time = 0.0
+            for seg in raw_sents:
+                weight = max(1, len(seg)) / float(total_chars)
+                seg_dur = max(0.4, round(weight * total_dur, 3))
+                sentences.append((round(curr_time, 3), seg_dur, seg))
+                curr_time += seg_dur
+
+        log.info(f"Google Cloud TTS gerado com voz {g_voice} ({len(sentences)} frases sincronizadas)")
+        return True, sentences
+    except Exception as exc:
+        log.warning(f"Erro no Google Cloud TTS ({exc}). Acionando fallback...")
+        return False, []
+
+
 def _generate_narration_segment(
     text: str,
     output_path: Path,
@@ -399,15 +719,23 @@ def _generate_narration_segment(
     rate: str = "+0%",
     pitch: str = "+0Hz"
 ) -> tuple[Path | None, list[tuple[float, float, str]]]:
-    """Gera áudio e metadados de sincronia para um segmento via Edge-TTS com fallback para gTTS."""
+    """Gera áudio e metadados de sincronia: Google Cloud TTS (oficial) -> Edge-TTS -> gTTS."""
     global _warned_edge_tts
+
+    # 0. Provedor oficial comercial: Google Cloud Text-to-Speech (1M Neural2 / 4M WaveNet chars grátis/mês)
+    if TTS_PROVIDER in ("google", "google_cloud", "auto") and GOOGLE_TTS_API_KEY:
+        ok_g, sents_g = _generate_google_tts(text, output_path, voice, rate=rate, pitch=pitch)
+        if ok_g and output_path.is_file() and output_path.stat().st_size > 500:
+            log.info(f"Narração oficial Google Cloud TTS gerada com sucesso: {output_path.name}")
+            return output_path, sents_g
+
     if TTS_PROVIDER == "edge_tts" and not _warned_edge_tts:
         _warned_edge_tts = True
         log.warning(
             "TTS_PROVIDER=edge_tts usa endpoint não oficial da Microsoft; "
             "para uso comercial/monetizado em escala, migre para Azure Speech ou Google Cloud TTS."
         )
-    # 1. Tenta Edge-TTS (Vozes Neurais com marcação de tempo)
+    # 1. Fallback Edge-TTS (Vozes Neurais com marcação de tempo)
     try:
         success, sentences = asyncio.run(_async_generate_speech(text, output_path, voice, rate=rate, pitch=pitch))
         if success and output_path.is_file() and output_path.stat().st_size > 500:
@@ -578,19 +906,24 @@ def build_verse_narration_text(
     formatted_text: str,
     reference: str | None = None,
     with_cta: bool | None = None,
-    hook_title: str | None = None
+    hook_title: str | None = None,
+    narrator_style: str = "classic",
+    channel_niche: str = "catholic",
 ) -> str:
     """
     Constrói o texto para narração neural de versículos bíblicos:
     1. Gancho inicial de impacto (Hook) para retenção nos 2 primeiros segundos
-    2. Texto do versículo bíblico limpo
-    3. Citação da referência bíblica formatada para fala humana
-    4. Pausa solene de 1.2s
-    5. CTA falado de encerramento para engajamento (Amém nos comentários e compartilhamento)
+    2. Saudação acolhedora do apresentador quando no modo mascote ('Graça e paz!' no Gospel; 'Paz e bem!' no Católico)
+    3. Texto do versículo bíblico limpo
+    4. Citação da referência bíblica formatada para fala humana
+    5. Pausa solene de 1.2s
+    6. CTA falado de encerramento para engajamento (Amém nos comentários e compartilhamento)
     """
     from config.settings import ENABLE_AUDIO_CTA, CTA_VERSE_TEXT
 
     use_cta = ENABLE_AUDIO_CTA if with_cta is None else with_cta
+    is_gospel = (channel_niche or "").lower().strip() == "gospel"
+    style_norm = (narrator_style or "").strip().lower()
 
     raw_verse = formatted_text
     ref_found = reference or ""
@@ -618,7 +951,19 @@ def build_verse_narration_text(
         if not clean_hook.endswith((".", "!", "?")):
             clean_hook += "."
         narration_parts.append(clean_hook)
-        narration_parts.append("[PAUSE:0.6]")
+        narration_parts.append("[PAUSE:0.3]")
+
+    if style_norm == "mascot":
+        if is_gospel:
+            narration_parts.append("Graça e paz! Ouça esta Palavra de Deus para o seu coração:")
+        else:
+            narration_parts.append("Paz e bem! Ouça a Palavra do Senhor:")
+        narration_parts.append("[PAUSE:0.25]")
+    elif style_norm == "first_person" and is_gospel:
+        ref_low = (ref_found or "").lower()
+        if any(k in ref_low for k in ("romanos", "coríntios", "corintios", "gálatas", "galatas", "efésios", "efesios", "filipenses", "colossenses", "tessalonicenses", "timóteo", "timoteo", "tito", "filemom")):
+            narration_parts.append("Eu sou o apóstolo Paulo. Receba esta palavra:")
+            narration_parts.append("[PAUSE:0.25]")
 
     narration_parts.append(clean_v)
     if spoken_ref and spoken_ref.lower() not in clean_v.lower():
@@ -707,15 +1052,20 @@ def build_gospel_narration_text(
     part: int | None = None,
     total_parts: int | None = None,
     part_text: str | None = None,
+    hook_title: str = "",
+    narrator_style: str = "classic",
+    channel_niche: str = "catholic",
 ) -> str:
     """
     Constrói o texto da narração solene para o Evangelho do Dia:
-    1. Abertura solene: "Evangelho do Dia. Proclamação do Evangelho de Jesus Cristo segundo São Lucas, capítulo X... Glória a Vós, Senhor."
-    2. Texto da Palavra (Conciso de 45-65s para Reels/Shorts/TikTok ou Integral para vídeos longos)
-    3. Conclusão: "Palavra da Salvação. Glória a Vós, Senhor."
-    4. Homilia / Aplicação prática
-    5. Bênção e CTA devocional
+    1. Gancho inicial (nos primeiros 3 segundos) + Abertura curta ("Evangelho segundo São Lucas..." ou "Graça e paz!...")
+    2. Texto da Palavra (Integral dividido em partes se >170s, ou conciso)
+    3. Conclusão: "Palavra da Salvação. Glória a Vós, Senhor." (Católico) ou "Esta é a Palavra de Deus." (Gospel)
+    4. Homilia / Aplicação prática direta
+    5. CTA de engajamento e conversão de seguidores
     """
+    is_gospel = (channel_niche or "").lower().strip() == "gospel"
+
     # 1. Normaliza referência e detecta evangelista
     ref_raw = reference.strip()
     m_inner = re.search(r"\(([^)]+)\)", ref_raw)
@@ -723,26 +1073,50 @@ def build_gospel_narration_text(
     clean_ref = re.sub(r"\s*-\s*\d{1,2}/\d{1,2}", "", clean_ref).strip()
 
     ref_clean_low = clean_ref.lower()
-    evangelist = "São Mateus"
+    prefix = "" if is_gospel else "São "
+    evangelist = f"{prefix}Mateus"
     if "lc" in ref_clean_low or "lucas" in ref_clean_low:
-        evangelist = "São Lucas"
+        evangelist = f"{prefix}Lucas"
     elif "mc" in ref_clean_low or "marcos" in ref_clean_low:
-        evangelist = "São Marcos"
+        evangelist = f"{prefix}Marcos"
     elif "jo" in ref_clean_low or "joão" in ref_clean_low or "joao" in ref_clean_low:
-        evangelist = "São João"
+        evangelist = f"{prefix}João"
     elif "mt" in ref_clean_low or "mateus" in ref_clean_low:
-        evangelist = "São Mateus"
+        evangelist = f"{prefix}Mateus"
 
-    # Converte referência bíblica (ex: Lc 12,39-48 -> Lucas, capítulo 12, versículos de 39 a 48)
+    m_cap = re.search(r"(\d+)\s*[,:]", clean_ref)
+    if narrator_style == "first_person":
+        if m_cap:
+            proclamation_header = f"Eu sou o evangelista {evangelist}. Ouça o que registrei no capítulo {m_cap.group(1)}."
+        else:
+            proclamation_header = f"Eu sou o evangelista {evangelist}. Ouça o que registrei."
+    elif narrator_style == "mascot":
+        if is_gospel:
+            if m_cap:
+                proclamation_header = f"Graça e paz! Ouça a Palavra de Deus em {evangelist}, capítulo {m_cap.group(1)}."
+            else:
+                proclamation_header = f"Graça e paz! Ouça a Palavra de Deus em {evangelist}."
+        else:
+            if m_cap:
+                proclamation_header = f"Paz e bem! Ouça o Evangelho segundo {evangelist}, capítulo {m_cap.group(1)}."
+            else:
+                proclamation_header = f"Paz e bem! Ouça o Evangelho segundo {evangelist}."
+    else:
+        if is_gospel:
+            if m_cap:
+                proclamation_header = f"Leitura bíblica em {evangelist}, capítulo {m_cap.group(1)}."
+            else:
+                proclamation_header = f"Leitura bíblica em {evangelist}."
+        else:
+            if m_cap:
+                proclamation_header = f"Evangelho segundo {evangelist}, capítulo {m_cap.group(1)}."
+            else:
+                proclamation_header = f"Evangelho segundo {evangelist}."
+
+    # Converte referência bíblica apenas para continuações da Parte 2
     spoken_ref_text = convert_biblical_references(clean_ref).rstrip(".")
-    # Se já começar com o nome do livro, remove o nome redundante se for adicionar 'segundo São X'
     book_only = spoken_ref_text.split(",")[0].strip() if "," in spoken_ref_text else ""
     cap_verse_part = spoken_ref_text[len(book_only):].lstrip(", ").strip() if book_only else spoken_ref_text
-
-    if cap_verse_part:
-        proclamation_header = f"Evangelho do Dia. Proclamação do Evangelho de Jesus Cristo segundo {evangelist}, {cap_verse_part}."
-    else:
-        proclamation_header = f"Evangelho do Dia. Proclamação do Evangelho de Jesus Cristo segundo {evangelist}."
 
     # 2. Define o corpo bíblico proclamado (conciso para Reels/Shorts ou integral)
     from src.media_gen.duration_policy import gospel_body_word_budget
@@ -790,7 +1164,15 @@ def build_gospel_narration_text(
             )
         parts = [proclamation_header, "[PAUSE:0.8]", body_to_narrate]
     else:
-        parts = [proclamation_header, "Glória a Vós, Senhor.", "[PAUSE:1.0]", body_to_narrate]
+        parts = []
+        if hook_title and hook_title.strip():
+            clean_hook = clean_text_for_speech(hook_title).strip(' "\'“”«»')
+            if clean_hook:
+                if not clean_hook.endswith((".", "!", "?")):
+                    clean_hook += "."
+                parts.append(clean_hook)
+                parts.append("[PAUSE:0.25]")
+        parts.extend([proclamation_header, "[PAUSE:0.35]", body_to_narrate])
 
     if truncated:
         parts.append("O texto completo está na legenda.")
@@ -803,64 +1185,131 @@ def build_gospel_narration_text(
             "Siga o perfil para não perder."
         )
     else:
-        parts.append("[PAUSE:1.0]")
-        parts.append("Palavra da Salvação. Glória a Vós, Senhor.")
+        parts.append("[PAUSE:0.8]")
+        if is_gospel:
+            parts.append("Esta é a Palavra de Deus para sua vida.")
+        else:
+            parts.append("Palavra da Salvação. Glória a Vós, Senhor.")
         if include_reflection:
-            parts.append("[PAUSE:1.0]")
-            parts.append(f"Reflexão de hoje: {clean_text_for_speech(homily_reflection)}")
-        parts.append("[PAUSE:1.2]")
-        parts.append("Que a luz do Evangelho guarde seus passos. Escreva Amém nos comentários, deixe sua intenção e compartilhe a Palavra de Deus.")
+            parts.append("[PAUSE:0.8]")
+            parts.append(clean_text_for_speech(homily_reflection))
+        parts.append("[PAUSE:0.8]")
+        if is_gospel:
+            parts.append("Se esta Palavra tocou seu coração, deixe seu Amém, siga o perfil e compartilhe com quem precisa de esperança.")
+        else:
+            parts.append("Qual frase deste Evangelho mais falou ao seu coração? Comente abaixo, siga o perfil e compartilhe a Palavra de Deus.")
 
     full = " ".join(parts).strip()
     return re.sub(r"\s+", " ", full)
+
+
+def _short_prayer_or_psalm_title(reference: str) -> str:
+    """Extrai título curto para abertura falada natural (ex: 'Salmo 150' sem códigos litúrgicos)."""
+    if "salmo" in reference.lower():
+        m_num = re.search(r"(?:sl|salmos?)\s*(\d+)", reference, re.IGNORECASE)
+        return f"Salmo {m_num.group(1)}" if m_num else "Salmo do Dia"
+    return reference.split("(")[0].strip() or reference.strip()
 
 
 def build_prayer_narration_text(
     reference: str,
     text: str,
     hook_title: str = "",
-    concise: bool = True
+    concise: bool = True,
+    narrator_style: str = "classic",
+    channel_niche: str = "catholic",
 ) -> str:
     """
     Monta texto solene de narração neural com pausas para orações clássicas, salmos e novenas.
-    Garante tempo de vídeo entre 35s e 55s para alto engajamento no Reels/Shorts/TikTok.
+    Garante tempo de vídeo >= 62s para retenção e elegibilidade no TikTok.
     """
-    clean_ref = convert_biblical_references(reference)
+    is_gospel = (channel_niche or "").lower().strip() == "gospel"
+    short_title = _short_prayer_or_psalm_title(reference)
     clean_body = clean_text_for_speech(text)
 
     # Limpa menção de autor ou referência no final do texto
     clean_body = re.sub(r"—\s*[^—]+$", "", clean_body).strip()
 
-    if concise and len(clean_body) > 350:
+    if concise and len(clean_body) > 480:
         sentences = [s.strip() for s in re.split(r"(?<=[.?!])\s+", clean_body) if s.strip()]
         candidate = []
         c_len = 0
         for s in sentences:
             candidate.append(s)
             c_len += len(s)
-            if c_len >= 260 and len(candidate) >= 2:
+            if c_len >= 420 and len(candidate) >= 3:
                 break
-        body_to_narrate = " ".join(candidate) if candidate else clean_body[:320]
+        body_to_narrate = " ".join(candidate) if candidate else clean_body[:450]
     else:
         body_to_narrate = clean_body
 
     is_psalm = "salmo" in reference.lower()
+    if len(body_to_narrate.split()) < 65:
+        if is_gospel:
+            intercession = (
+                "Senhor, que a Tua Palavra seja lâmpada para os nossos pés e luz para o nosso caminho, guardando a nossa família em perfeita paz."
+                if is_psalm else
+                "Pai celestial, acolhe a nossa oração com graça e misericórdia, abençoando o nosso lar e fortalecendo a nossa fé a cada dia."
+            )
+        else:
+            intercession = (
+                "Senhor, que esta palavra sagrada seja escudo e fortaleza sobre nossa casa, afastando toda aflição, trazendo paz ao coração e abençoando cada pessoa da nossa família nesta noite."
+                if is_psalm else
+                "Senhor Deus, acolhei esta prece em Vosso altar, derramai Vossa graça protetora sobre nosso lar, renovai a nossa fé e guardai em paz todos os que amamos."
+            )
+        if body_to_narrate and not body_to_narrate.endswith((".", "!", "?")):
+            body_to_narrate += "."
+        body_to_narrate = f"{body_to_narrate} {intercession}".strip()
+
     parts = []
     if hook_title:
-        parts.append(clean_text_for_speech(hook_title) + ".")
-        parts.append("[PAUSE:0.8]")
+        clean_h = clean_text_for_speech(hook_title).strip(' "\'“”«»')
+        if clean_h:
+            if not clean_h.endswith((".", "!", "?")):
+                clean_h += "."
+            parts.append(clean_h)
+            parts.append("[PAUSE:0.25]")
 
-    if is_psalm:
-        parts.append(f"Oração com o {clean_ref}. Rezemos juntos pedindo a proteção e a paz de Deus.")
+    if narrator_style == "first_person" and is_psalm:
+        if is_gospel:
+            parts.append(f"Eu sou o Rei Davi, e confiei no Senhor com o {short_title}. Medite comigo.")
+        else:
+            parts.append(f"Eu sou o Rei Davi, e clamei a Deus com o {short_title}. Reze comigo.")
+    elif narrator_style == "mascot":
+        if is_gospel:
+            if is_psalm:
+                parts.append(f"Graça e paz! Vamos meditar juntos no {short_title}.")
+            else:
+                parts.append(f"Graça e paz! Oremos juntos: {short_title}.")
+        else:
+            if is_psalm:
+                parts.append(f"Paz e bem! Vamos rezar juntos o {short_title}.")
+            else:
+                parts.append(f"Paz e bem! Rezemos juntos: {short_title}.")
     else:
-        parts.append(f"Rezemos juntos: {clean_ref}.")
-    parts.append("[PAUSE:1.0]")
+        if is_gospel:
+            if is_psalm:
+                parts.append(f"Meditemos juntos no {short_title}.")
+            else:
+                parts.append(f"Oremos juntos: {short_title}.")
+        else:
+            if is_psalm:
+                parts.append(f"Rezemos juntos o {short_title}.")
+            else:
+                parts.append(f"Rezemos juntos: {short_title}.")
+    parts.append("[PAUSE:0.35]")
     parts.append(body_to_narrate)
     parts.append("[PAUSE:1.0]")
-    if is_psalm:
-        parts.append("Que este Salmo blinde a sua mente e a sua casa contra todo mal. Escreva Amém nos comentários, deixe seu pedido de oração e compartilhe com quem precisa de paz hoje.")
+    if is_gospel:
+        if is_psalm:
+            parts.append("Que este Salmo renove a sua esperança e blinde a sua mente. Digite 'Amém' nos comentários e siga o nosso perfil para meditar na Palavra todos os dias.")
+        else:
+            parts.append("Que a paz de Deus reine sobre o seu lar. Deixe seu pedido e seu 'Amém' nos comentários, e siga nosso perfil para receber orações diárias.")
     else:
-        parts.append("Que a paz e a bênção do Senhor repousem sobre a sua casa e toda a sua família. Escreva Amém nos comentários, deixe seu pedido de oração e compartilhe.")
+        if is_psalm:
+            parts.append("Que este Salmo blinde a sua mente e a sua casa. Escreva nos comentários o nome de quem da sua família você coloca sob esta proteção hoje, e siga o perfil para rezar conosco todas as noites.")
+        else:
+            parts.append("Que a paz do Senhor repouse sobre a sua casa. Escreva nos comentários o nome de quem você coloca nesta oração hoje, e siga o perfil para rezar conosco todas as noites.")
 
     full = " ".join(parts).strip()
     return re.sub(r"\s+", " ", full)
@@ -873,8 +1322,8 @@ def build_novena_narration_text(
     concise: bool = True
 ) -> str:
     """
-    Constrói texto de narração para a Novena Litúrgica com a abertura devocional escolhida:
-    "{novena_day}º Dia da Novena de {saint_name}. Rezemos juntos pela sua causa mais urgente."
+    Constrói texto de narração para a Novena Litúrgica com gancho inicial + abertura devocional:
+    "{hook_title} [PAUSE:0.3] {novena_day}º Dia da Novena de {saint_name}. Rezemos juntos pela sua causa mais urgente."
     """
     m_day = re.search(r"\((\d{1,2})[ºoªa]?\s*dia\)", reference, re.IGNORECASE)
     day_str = f"{m_day.group(1)}º" if m_day else ""
@@ -906,13 +1355,22 @@ def build_novena_narration_text(
     else:
         body_to_narrate = clean_body
 
-    parts = [
+    parts = []
+    if hook_title and hook_title.strip():
+        clean_h = clean_text_for_speech(hook_title).strip(' "\'“”«»')
+        if clean_h:
+            if not clean_h.endswith((".", "!", "?")):
+                clean_h += "."
+            parts.append(clean_h)
+            parts.append("[PAUSE:0.3]")
+
+    parts.extend([
         opening,
-        "[PAUSE:1.0]",
+        "[PAUSE:0.4]",
         body_to_narrate,
         "[PAUSE:1.0]",
         f"Que por intercessão de {clean_saint}, o Senhor atenda a sua prece. Escreva Amém e coloque o seu pedido de oração nos comentários. Compartilhe esta bênção."
-    ]
+    ])
 
     full = " ".join(parts).strip()
     return re.sub(r"\s+", " ", full)

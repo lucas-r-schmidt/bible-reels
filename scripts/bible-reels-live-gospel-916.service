@@ -1,0 +1,14 @@
+[Unit]
+Description=Bible Reels 24/7 Live Streamer - Gospel 9:16 Portrait
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/bible-reels
+ExecStart=/home/ubuntu/bible-reels/.venv/bin/python /home/ubuntu/bible-reels/scripts/scheduled_streamer.py --format 916 --niche gospel
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

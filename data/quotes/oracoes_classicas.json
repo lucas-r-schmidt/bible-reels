@@ -15,7 +15,8 @@
     "theme": "protecao",
     "source": "Tradição Cristã Histórica (século XVII / Medalha de São Bento)",
     "license": "Domínio Público",
-    "text": "A Cruz Sagrada seja a minha luz, não seja o dragão o meu guia. Retira-te, satanás! Nunca me aconselhes coisas vãs. É mau o que tu me ofereces, bebe tu mesmo o teu veneno. Em nome do Pai, do Filho e do Espírito Santo. Amém."
+    "text": "A Cruz Sagrada seja a minha luz, não seja o dragão o meu guia. Retira-te, satanás! Nunca me aconselhes coisas vãs. É mau o que tu me ofereces, bebe tu mesmo o teu veneno. Em nome do Pai, do Filho e do Espírito Santo. Amém.",
+    "devotion_key": "sao_bento"
   },
   {
     "title": "Salmo 91 Completo (A Proteção do Altíssimo)",
@@ -24,7 +25,8 @@
     "theme": "protecao",
     "source": "Almeida Clássica (edição histórica)",
     "license": "Domínio Público",
-    "text": "Aquele que habita no esconderijo do Altíssimo, à sombra do Onipotente descansará. Direi do Senhor: Ele é o meu refúgio e a minha fortaleza, o meu Deus, em quem confio. Porque ele te livrará do laço do passarinheiro e da peste perniciosa. Ele te cobrirá com as suas penas, e debaixo das suas asas te confiarás; a sua verdade será o teu escudo e broquel. Não terás medo do terror de noite nem da seta que voa de dia, nem da peste que anda na escuridão, nem da mortandade que assola ao meio-dia. Mil cairão ao teu lado, e dez mil à tua direita, mas não chegará a ti. Amém."
+    "text": "Aquele que habita no esconderijo do Altíssimo, à sombra do Onipotente descansará. Direi do Senhor: Ele é o meu refúgio e a minha fortaleza, o meu Deus, em quem confio. Porque ele te livrará do laço do passarinheiro e da peste perniciosa. Ele te cobrirá com as suas penas, e debaixo das suas asas te confiarás; a sua verdade será o teu escudo e broquel. Não terás medo do terror de noite nem da seta que voa de dia, nem da peste que anda na escuridão, nem da mortandade que assola ao meio-dia. Mil cairão ao teu lado, e dez mil à tua direita, mas não chegará a ti. Amém.",
+    "devotion_key": "salmo_paz"
   },
   {
     "title": "Salmo 23 Completo (O Senhor é o meu Pastor)",
@@ -33,7 +35,8 @@
     "theme": "confianca",
     "source": "Almeida Clássica (edição histórica)",
     "license": "Domínio Público",
-    "text": "O Senhor é o meu pastor, nada me faltará. Deitar-me faz em verdes pastos, guia-me mansamente a águas tranquilas. Refrigera a minha alma; guia-me pelas veredas da justiça, por amor do seu nome. Ainda que eu andasse pelo vale da sombra da morte, não temeria mal algum, porque tu estás comigo; a tua vara e o teu cajado me consolam. Preparas uma mesa perante mim na presença dos meus inimigos, unges a minha cabeça com óleo, o meu cálice transborda. Certamente que a bondade e a misericórdia me seguirão todos os dias da minha vida; e habitarei na casa do Senhor por longos dias. Amém."
+    "text": "O Senhor é o meu pastor, nada me faltará. Deitar-me faz em verdes pastos, guia-me mansamente a águas tranquilas. Refrigera a minha alma; guia-me pelas veredas da justiça, por amor do seu nome. Ainda que eu andasse pelo vale da sombra da morte, não temeria mal algum, porque tu estás comigo; a tua vara e o teu cajado me consolam. Preparas uma mesa perante mim na presença dos meus inimigos, unges a minha cabeça com óleo, o meu cálice transborda. Certamente que a bondade e a misericórdia me seguirão todos os dias da minha vida; e habitarei na casa do Senhor por longos dias. Amém.",
+    "devotion_key": "salmo_paz"
   },
   {
     "title": "A Couraça de São Patrício (Invocação da Trindade)",
@@ -51,7 +54,8 @@
     "theme": "louvor",
     "source": "Almeida Clássica / Texto Bíblico Tradicional",
     "license": "Domínio Público",
-    "text": "A minha alma engrandece ao Senhor, e o meu espírito se alegra em Deus, meu Salvador, porque olhou para a humildade de sua serva. Doravante todas as gerações me chamarão bem-aventurada, porque o Poderoso fez em mim grandes coisas; Santo é o seu nome! A sua misericórdia se estende de geração em geração sobre aqueles que o temem. Manifestou o poder do seu braço, dispersou os soberbos no coração. Derrubou dos tronos os poderosos e exaltou os humildes. Encheu de bens os famintos e despediu os ricos de mãos vazias. Amém."
+    "text": "A minha alma engrandece ao Senhor, e o meu espírito se alegra em Deus, meu Salvador, porque olhou para a humildade de sua serva. Doravante todas as gerações me chamarão bem-aventurada, porque o Poderoso fez em mim grandes coisas; Santo é o seu nome! A sua misericórdia se estende de geração em geração sobre aqueles que o temem. Manifestou o poder do seu braço, dispersou os soberbos no coração. Derrubou dos tronos os poderosos e exaltou os humildes. Encheu de bens os famintos e despediu os ricos de mãos vazias. Amém.",
+    "devotion_key": "nossa_senhora"
   },
   {
     "title": "Alma de Cristo (Anima Christi)",
@@ -78,7 +82,8 @@
     "theme": "batalha_espiritual",
     "source": "Oração composta em 1884 (Papa Leão XIII)",
     "license": "Domínio Público",
-    "text": "São Miguel Arcanjo, defendei-nos no combate. Sede o nosso refúgio contra as maldades e ciladas do demônio. Ordene-lhe Deus, instantemente o pedimos, e vós, príncipe da milícia celeste, pela virtude divina, precipitai no inferno a satanás e a todos os espíritos malignos que andam pelo mundo para perder as almas. Amém."
+    "text": "São Miguel Arcanjo, defendei-nos no combate. Sede o nosso refúgio contra as maldades e ciladas do demônio. Ordene-lhe Deus, instantemente o pedimos, e vós, príncipe da milícia celeste, pela virtude divina, precipitai no inferno a satanás e a todos os espíritos malignos que andam pelo mundo para perder as almas. Amém.",
+    "devotion_key": "sao_miguel"
   },
   {
     "title": "Oração pela Sabedoria e Paz Interior",
@@ -88,5 +93,340 @@
     "source": "Tradição Cristã Histórica (século XIII)",
     "license": "Domínio Público",
     "text": "Concedei-me, Senhor meu Deus, um coração vigilante que nenhum pensamento vão aparte de Vós; um coração nobre que nenhum afeto indigno rebaixe; um coração reto que nenhuma intenção tortuosa desvie; um coração firme que nenhuma tribulação quebre; um coração livre que nenhuma paixão violenta escravize. Concedei-me inteligência para Vos conhecer, diligência para Vos procurar, sabedoria para Vos encontrar e confiança para em Vós descansar. Amém."
+  },
+  {
+    "title": "Nada te Perturbe (Oração de Santa Teresa d'Ávila)",
+    "author": "Santa Teresa d'Ávila (1515–1582)",
+    "reference": "Paz na Tribulação",
+    "theme": "paz",
+    "source": "Escritos de Santa Teresa de Jesus (século XVI)",
+    "license": "Domínio Público",
+    "text": "Nada te perturbe, nada te espante, tudo passa, Deus não muda. A paciência tudo alcança; quem a Deus tem, nada lhe falta. Só Deus basta. Eleva o pensamento, ao céu sobe, por nada te angusties, nada te perturbe. A Jesus Cristo segue com peito grande, e venha o que vier, nada te espante. Vês a glória do mundo? É glória vã; nada tem de estável, tudo passa. Deseja às coisas celestes, que sempre duram; fiel e rico em promessas, Deus não muda. Só Deus basta. Amém."
+  },
+  {
+    "title": "Lembrai-vos (Memorare de São Bernardo)",
+    "author": "São Bernardo de Claraval (tradição)",
+    "reference": "Intercessão Mariana",
+    "theme": "esperanca",
+    "source": "Tradição Católica Histórica (século XV)",
+    "license": "Domínio Público",
+    "text": "Lembrai-vos, ó piíssima Virgem Maria, que nunca se ouviu dizer que algum daqueles que têm recorrido à vossa proteção, implorado a vossa assistência e reclamado o vosso socorro, fosse por vós desamparado. Animado eu, pois, de igual confiança, a vós, Virgem entre todas singular, como a Mãe recorro, de vós me valho e, gemendo sob o peso dos meus pecados, me prostro aos vossos pés. Não desprezeis as minhas súplicas, ó Mãe do Filho de Deus humanado, mas dignai-vos de as ouvir propícia e de me alcançar o que vos rogo. Amém."
+  },
+  {
+    "title": "Oração ao Santo Anjo da Guarda",
+    "author": "Tradição Católica",
+    "reference": "Proteção Noturna",
+    "theme": "protecao",
+    "source": "Tradição Litúrgica Histórica (Angele Dei, século XI)",
+    "license": "Domínio Público",
+    "text": "Santo Anjo do Senhor, meu zeloso guardador, se a ti me confiou a piedade divina, sempre me rege, guarda, governa e ilumina. Protege o meu descanso nesta noite, afasta toda inquietação do meu coração, guarda a minha família e conduz meus passos segundo a vontade de Deus. Que sob tua guarda eu durma em paz e acorde renovado na fé. Amém."
+  },
+  {
+    "title": "Oração de Entrega de Santo Inácio de Loyola (Tomai, Senhor)",
+    "author": "Santo Inácio de Loyola (1491–1556)",
+    "reference": "Exercícios Espirituais",
+    "theme": "confianca",
+    "source": "Exercícios Espirituais (1548)",
+    "license": "Domínio Público",
+    "text": "Tomai, Senhor, e recebei toda a minha liberdade, a minha memória, o meu entendimento e toda a minha vontade; tudo o que tenho e possuo. Vós mo destes; a Vós, Senhor, o restituo. Tudo é vosso: disponde de tudo segundo a vossa inteira vontade. Dai-me somente o vosso amor e a vossa graça, que isto me basta. Amém."
+  },
+  {
+    "title": "Oração a São José, Protetor das Famílias",
+    "author": "Papa Leão XIII (1810–1903)",
+    "reference": "Encíclica Quamquam Pluries",
+    "theme": "familia",
+    "source": "Tradição Católica Histórica (1889)",
+    "license": "Domínio Público",
+    "text": "A vós, São José, recorremos em nossa tribulação e, depois de ter implorado o auxílio de vossa santíssima Esposa, cheios de confiança solicitamos também o vosso patrocínio. Guardai com paternal cuidado o nosso lar, o nosso trabalho e todos os que amamos. Defendei-nos das angústias e incertezas, e ensinai-nos a confiar em Deus com silêncio fiel e coração corajoso. Amém."
+  },
+  {
+    "title": "Salve Rainha (Oração da Noite)",
+    "author": "Hermann de Reichenau (1013–1054)",
+    "reference": "Antífona Mariana das Completas",
+    "theme": "esperanca",
+    "source": "Tradição Litúrgica Católica (século XI)",
+    "license": "Domínio Público",
+    "text": "Salve, Rainha, Mãe de misericórdia, vida, doçura e esperança nossa, salve! A vós bradamos, os degredados filhos de Eva; a vós suspiramos, gemendo e chorando neste vale de lágrimas. Eia, pois, advogada nossa, esses vossos olhos misericordiosos a nós volvei; e depois deste desterro mostrai-nos Jesus, bendito fruto do vosso ventre, ó clemente, ó piedosa, ó doce sempre Virgem Maria. Rogai por nós, Santa Mãe de Deus, para que sejamos dignos das promessas de Cristo. Amém.",
+    "devotion_key": "nossa_senhora"
+  },
+  {
+    "title": "Cântico de Simeão (Nunc Dimittis — Oração para Dormir em Paz)",
+    "author": "Evangelho segundo São Lucas",
+    "reference": "Lucas 2:29-32",
+    "theme": "paz",
+    "source": "Almeida Clássica / Liturgia das Completas",
+    "license": "Domínio Público",
+    "text": "Agora, Senhor, despedes em paz o teu servo, segundo a tua palavra; pois já os meus olhos viram a tua salvação, a qual tu preparaste perante a face de todos os povos: luz para iluminar as nações e para glória de teu povo Israel. Salvai-nos, Senhor, enquanto velamos, e guardai-nos quando descansamos, para que vigiemos com Cristo e repousemos na vossa paz. Amém."
+  },
+  {
+    "title": "Oração de Santo Agostinho ao Espírito Santo",
+    "author": "Santo Agostinho (354–430)",
+    "reference": "Confissões e Orações",
+    "theme": "espirito_santo",
+    "source": "Tradição Patrística (século V)",
+    "license": "Domínio Público",
+    "text": "Respirai em mim, ó Espírito Santo, para que sejam santos os meus pensamentos. Impeli-me, ó Espírito Santo, para que seja santo o meu agir. Atraí-me, ó Espírito Santo, para que eu ame o que é santo. Fortalecei-me, ó Espírito Santo, para que eu guarde o que é santo. Protegei-me, ó Espírito Santo, para que eu jamais perca o que é santo. Amém."
+  },
+  {
+    "title": "Oração de Abandono (São Carlos de Foucauld — Tradição Clássica)",
+    "author": "Tradição Espiritual Cristã",
+    "reference": "Entrega ao Pai",
+    "theme": "confianca",
+    "source": "Escrito histórico de 1896 (Charles de Foucauld, 1858–1916)",
+    "license": "Domínio Público",
+    "text": "Meu Pai, a Vós me abandono. Fazei de mim o que quiserdes. O que fizerdes de mim, eu Vos agradeço. Estou pronto para tudo, aceito tudo, contanto que a vossa vontade se faça em mim e em todas as vossas criaturas. Não desejo outra coisa, meu Deus. Nas vossas mãos entrego a minha alma. Eu Vo-la dou com todo o amor do meu coração, porque Vos amo e me é necessidade de amor dar-me, entregar-me em vossas mãos sem medida, com infinita confiança, porque Vós sois o meu Pai. Amém."
+  },
+  {
+    "title": "Salmo 27 (O Senhor é a Minha Luz e a Minha Salvação)",
+    "author": "Salmos",
+    "reference": "Salmos 27:1-5",
+    "theme": "medo",
+    "source": "Almeida Clássica (edição histórica)",
+    "license": "Domínio Público",
+    "text": "O Senhor é a minha luz e a minha salvação; a quem temerei? O Senhor é a força da minha vida; de quem me recearei? Ainda que um exército me cercasse, o meu coração não temeria; ainda que a guerra se levantasse contra mim, nele confiaria. Porque no dia da adversidade me esconderá no seu pavilhão; no oculto do seu tabernáculo me esconderá; pôr-me-á sobre uma rocha. Espera no Senhor, anima-te, e ele fortalecerá o teu coração. Amém."
+  },
+  {
+    "title": "Salmo 121 (O Socorro Vem do Senhor)",
+    "author": "Salmos",
+    "reference": "Salmos 121:1-8",
+    "theme": "protecao",
+    "source": "Almeida Clássica (edição histórica)",
+    "license": "Domínio Público",
+    "text": "Levantarei os meus olhos para os montes, de onde vem o meu socorro. O meu socorro vem do Senhor, que fez o céu e a terra. Não deixará vacilar o teu pé; aquele que te guarda não tosquenejará. O Senhor é quem te guarda; o Senhor é a tua sombra à tua direita. O Senhor te guardará de todo mal; ele guardará a tua alma. O Senhor guardará a tua entrada e a tua saída, desde agora e para sempre. Amém."
+  },
+  {
+    "title": "Salmo 46 (Deus é o Nosso Refúgio e Fortaleza)",
+    "author": "Salmos",
+    "reference": "Salmos 46:1-10",
+    "theme": "confianca",
+    "source": "Almeida Clássica (edição histórica)",
+    "license": "Domínio Público",
+    "text": "Deus é o nosso refúgio e fortaleza, socorro bem presente na angústia. Pelo que não temeremos, ainda que a terra se mude, e ainda que os montes se transportem para o meio dos mares. O Senhor dos Exércitos está conosco; o Deus de Jacó é o nosso refúgio. Aquietai-vos e sabei que eu sou Deus; serei exaltado entre as nações, serei exaltado sobre a terra. Amém."
+  },
+  {
+    "title": "Salmo 37 (Entrega o Teu Caminho ao Senhor)",
+    "author": "Salmos",
+    "reference": "Salmos 37:3-7",
+    "theme": "ansiedade",
+    "source": "Almeida Clássica (edição histórica)",
+    "license": "Domínio Público",
+    "text": "Confia no Senhor e faze o bem; habitarás na terra e verdadeiramente serás alimentado. Deleita-te também no Senhor, e ele te concederá os desejos do teu coração. Entrega o teu caminho ao Senhor; confia nele, e ele tudo fará. E ele fará sobressair a tua justiça como a luz, e o teu juízo como o meio-dia. Descansa no Senhor e espera nele. Amém."
+  },
+  {
+    "title": "Salmo 139 (Sonda-me, ó Deus, e Conhece o Meu Coração)",
+    "author": "Salmos",
+    "reference": "Salmos 139:1-24",
+    "theme": "paz",
+    "source": "Almeida Clássica (edição histórica)",
+    "license": "Domínio Público",
+    "text": "Senhor, tu me sondaste e me conheces. Tu sabes o meu assentar e o meu levantar; de longe entendes o meu pensamento. Cercas o meu andar e o meu deitar, e conheces todos os meus caminhos. Sonda-me, ó Deus, e conhece o meu coração; prova-me e conhece os meus pensamentos. E vê se há em mim algum caminho mau, e guia-me pelo caminho eterno. Amém."
+  },
+  {
+    "title": "Salmo 4 (Em Paz Me Deito e Logo Adormeço)",
+    "author": "Salmos",
+    "reference": "Salmos 4:1-8",
+    "theme": "paz",
+    "source": "Almeida Clássica (edição histórica)",
+    "license": "Domínio Público",
+    "text": "Ouve-me quando eu clamo, ó Deus da minha justiça; na angústia me deste largueza; tem misericórdia de mim e ouve a minha oração. Levanta sobre nós a luz do teu rosto, ó Senhor. Puseste alegria no meu coração. Em paz também me deitarei e dormirei, porque só tu, Senhor, me fazes habitar em segurança. Amém."
+  },
+  {
+    "title": "Salmo 34 (Busquei ao Senhor e Ele Me Respondeu)",
+    "author": "Salmos",
+    "reference": "Salmos 34:4-18",
+    "theme": "cura",
+    "source": "Almeida Clássica (edição histórica)",
+    "license": "Domínio Público",
+    "text": "Busquei ao Senhor, e ele me respondeu; livrou-me de todos os meus temores. O anjo do Senhor acampa-se ao redor dos que o temem e os livra. Provai e vede que o Senhor é bom; bem-aventurado o homem que nele confia. Perto está o Senhor dos que têm o coração quebrantado e salva os contritos de espírito. Amém."
+  },
+  {
+    "title": "Oração de Santa Teresinha do Menino Jesus (Pequena Via)",
+    "author": "Santa Teresinha de Lisieux (1873–1897)",
+    "reference": "Ato de Confiança",
+    "theme": "esperanca",
+    "source": "Manuscritos Autobiográficos (século XIX)",
+    "license": "Domínio Público",
+    "text": "Ó meu Deus, eu Vos amo e confio infinitamente na vossa misericórdia. Nada posso por mim mesmo, mas em vossos braços sou forte. Ensinai-me a fazer as coisas mais simples do meu dia com um amor imenso, sem medo do amanhã, confiando como uma criança no colo do Pai. Derramai vossa chuva de graças sobre o meu lar e sobre todos os que sofrem. Amém."
+  },
+  {
+    "title": "Ato de Confiança de São Cláudio de la Colombière",
+    "author": "São Cláudio de la Colombière (1641–1682)",
+    "reference": "Confiança no Sagrado Coração",
+    "theme": "confianca",
+    "source": "Escritos Espirituais (século XVII)",
+    "license": "Domínio Público",
+    "text": "Meu Deus, estou tão persuadido de que velais sobre todos os que esperam em Vós, e que nada pode faltar a quem de Vós tudo aguarda, que resolvi viver daqui em diante sem cuidado algum, lançando em Vós todas as minhas inquietações. Em paz descansarei e dormirei, pois Vós sozinho, Senhor, me firmais na esperança. Amém."
+  },
+  {
+    "title": "Oração da Noite de Santo Afonso Maria de Ligório",
+    "author": "Santo Afonso Maria de Ligório (1696–1787)",
+    "reference": "Ato de Amor Noturno",
+    "theme": "paz",
+    "source": "Tradição Redentorista (século XVIII)",
+    "license": "Domínio Público",
+    "text": "Meu Jesus e meu Deus, agradeço-Vos por todos os benefícios que hoje me concedestes. Perdoai todas as minhas faltas deste dia e purificai o meu coração. Nas vossas mãos entrego o meu descanso, a minha família e todas as minhas preocupações. Guardai-me nesta noite de todo perigo do corpo e da alma, para que amanhã eu acorde para amar-Vos e servir-Vos ainda mais. Amém.",
+    "devotion_key": "nossa_senhora"
+  },
+  {
+    "title": "Oração a Santa Rita de Cássia nas Causas Difíceis",
+    "author": "Tradição Agostiniana",
+    "reference": "Intercessão de Santa Rita",
+    "theme": "esperanca",
+    "source": "Devoção Católica Histórica (século XVII)",
+    "license": "Domínio Público",
+    "text": "Ó gloriosa Santa Rita, modelo de paciência, perdão e fidelidade nas horas mais difíceis, intercedei por nós diante de Deus. Alcançai-nos coragem para não desanimar diante dos obstáculos que parecem impossíveis, paz para o nosso lar e a graça de ver a mão misericordiosa do Senhor agir em nossa vida. Por Cristo, nosso Senhor. Amém.",
+    "devotion_key": "santa_rita"
+  },
+  {
+    "title": "Oração de São João Crisóstomo pela Paz",
+    "author": "São João Crisóstomo (347–407)",
+    "reference": "Oração da Liturgia Oriental",
+    "theme": "paz",
+    "source": "Tradição Patrística (século IV)",
+    "license": "Domínio Público",
+    "text": "Deus todo-poderoso, que nos destes a graça de vos dirigir neste momento nossas súplicas comuns, e prometestes que onde dois ou três estiverem reunidos em vosso nome lhes concedereis o que pedirem: satisfazei agora, Senhor, os desejos e petições dos vossos servos segundo o que mais lhes convier, concedendo-nos neste mundo o conhecimento da vossa verdade e no futuro a vida eterna. Amém."
+  },
+  {
+    "title": "Oração de São Bernardo pelo Nome de Jesus",
+    "author": "São Bernardo de Claraval (1090–1153)",
+    "reference": "Sermões sobre o Cântico",
+    "theme": "adoracao",
+    "source": "Tradição Cisterciense (século XII)",
+    "license": "Domínio Público",
+    "text": "Senhor Jesus, vosso Nome é luz quando a noite escurece, é alimento quando a alma enfraquece e é remédio quando o coração dói. Quando a tristeza me visitar, lembrai-me que estais comigo; quando o medo bater à minha porta, pronunciai paz sobre a minha casa. Permanecei comigo hoje e sempre. Amém."
+  },
+  {
+    "title": "Oração de São Bento pelo Trabalho e pelo Lar",
+    "author": "Tradição Beneditina",
+    "reference": "Ora et Labora",
+    "theme": "familia",
+    "source": "Tradição Monástica Histórica (Regra de São Bento)",
+    "license": "Domínio Público",
+    "text": "Senhor Deus, abençoai o trabalho das nossas mãos, a mesa do nosso lar e o repouso da nossa noite. Livrai-nos da inveja, da discórdia e de todo desânimo. Que em todas as coisas seja Deus glorificado, e que a paz de Cristo reine no coração de cada pessoa que habita nesta casa. Amém.",
+    "devotion_key": "sao_bento"
+  },
+  {
+    "title": "Bênção Sacerdotal de Aarão (Números 6)",
+    "author": "Livro dos Números",
+    "reference": "Números 6:24-26",
+    "theme": "familia",
+    "source": "Almeida Clássica (edição histórica)",
+    "license": "Domínio Público",
+    "text": "O Senhor te abençoe e te guarde; o Senhor faça resplandecer o seu rosto sobre ti e tenha misericórdia de ti; o Senhor sobre ti levante o seu rosto e te dê a paz. Que esta bênção cubra a tua casa, a tua família, os teus sonhos e cada passo do teu amanhã. Amém."
+  },
+  {
+    "title": "Oração do Pai Nosso com Meditação",
+    "author": "Evangelho segundo São Mateus",
+    "reference": "Mateus 6:9-13",
+    "theme": "confianca",
+    "source": "Texto Bíblico Tradicional / Tradição Cristã",
+    "license": "Domínio Público",
+    "text": "Pai nosso que estais nos céus, santificado seja o vosso nome; venha a nós o vosso reino; seja feita a vossa vontade assim na terra como no céu. O pão nosso de cada dia nos dai hoje; perdoai-nos as nossas ofensas assim como nós perdoamos a quem nos tem ofendido; e não nos deixeis cair em tentação, mas livrai-nos do mal. Amém."
+  },
+  {
+    "title": "Oração de Consagração a Nossa Senhora",
+    "author": "Tradição Católica",
+    "reference": "Ó Minha Senhora e Minha Mãe",
+    "theme": "protecao",
+    "source": "Devoção Mariana Tradicional (século XVII)",
+    "license": "Domínio Público",
+    "text": "Ó minha Senhora e também minha Mãe, eu me ofereço inteiramente todo a vós, e em prova da minha devoção eu hoje vos dou meu coração. Consagro a vós meus olhos, meus ouvidos, minha boca, tudo o que sou; desejo que a vós pertença. Incomparável Mãe, guardai-me e defendei-me como filho e propriedade vossa. Amém.",
+    "devotion_key": "nossa_senhora"
+  },
+  {
+    "title": "Salmo 62 (Somente em Deus a Minha Alma Descansa)",
+    "author": "Salmos",
+    "reference": "Salmos 62:1-8",
+    "theme": "ansiedade",
+    "source": "Almeida Clássica (edição histórica)",
+    "license": "Domínio Público",
+    "text": "A minha alma espera somente em Deus; dele vem a minha salvação. Só ele é a minha rocha e a minha salvação; é a minha defesa; não serei grandemente abalado. Em Deus está a minha salvação e a minha glória; a rocha da minha fortaleza e o meu refúgio estão em Deus. Confiai nele, ó povo, em todos os tempos; derramai perante ele o vosso coração; Deus é o nosso refúgio. Amém."
+  },
+  {
+    "title": "Oração de São Francisco de Sales contra a Ansiedade",
+    "author": "São Francisco de Sales (1567–1622)",
+    "reference": "Cartas Espirituais",
+    "theme": "ansiedade",
+    "source": "Escritos de São Francisco de Sales (século XVII)",
+    "license": "Domínio Público",
+    "text": "Não tenhais medo do que pode acontecer amanhã. O mesmo Pai eterno que cuida de vós hoje cuidará de vós amanhã e todos os dias. Ou Ele vos livrará do sofrimento, ou vos dará força invencível para o suportar. Ficai, pois, em paz, e lançai longe todos os pensamentos e imaginações ansiosas. Amém."
+  },
+  {
+    "title": "Oração pelas Almas e pelos Enfermos (Tradição Litúrgica)",
+    "author": "Tradição da Igreja",
+    "reference": "Súplica pela Cura",
+    "theme": "cura",
+    "source": "Oração Tradicional Cristã (Domínio Público)",
+    "license": "Domínio Público",
+    "text": "Senhor Jesus, médico dos corpos e das almas, visitai nesta noite todos os enfermos, os aflitos e os que choram em silêncio. Derramai o bálsamo do vosso consolo sobre cada ferida física e emocional, restaurai as forças dos cansados e concedei a esperança que jamais decepciona. Em vosso santo nome nós confiamos. Amém."
+  },
+  {
+    "title": "Oração de Ação de Graças ao Fim do Dia",
+    "author": "Tradição Litúrgica das Completas",
+    "reference": "Gratidão Noturna",
+    "theme": "louvor",
+    "source": "Tradição Cristã Histórica (Domínio Público)",
+    "license": "Domínio Público",
+    "text": "Senhor, Deus de bondade infinita, obrigado pelo dom da vida, pelo pão que não faltou, pelos livramentos visíveis e invisíveis deste dia. Coloco diante do vosso altar minhas alegrias e meus cansaços. Renova minhas forças durante o sono, cobre minha casa com teu sangue precioso e prepara um amanhã cheio da tua graça. Amém."
+  },
+  {
+    "title": "Oração a Santo Expedito (Causas Justas e Urgentes)",
+    "reference": "Santo Expedito — Causas Urgentes",
+    "theme": "causas_urgentes",
+    "devotion_key": "santo_expedito",
+    "text": "Meu Santo Expedito das causas justas e urgentes, intercedei por mim junto a Nosso Senhor Jesus Cristo. Socorrei-me nesta hora de aflição e desespero. Vós que sois um Santo guerreiro, vós que sois o Santo dos aflitos, vós que sois o Santo dos desesperados, protegei-me, ajudai-me, dai-me força, coragem e serenidade. Atendei ao meu pedido com urgência, livrai-me das ciladas e dai-me a vitória em Deus. Amém.",
+    "source": "Tradição Católica",
+    "license": "Domínio Público (Tradição Imemorial)",
+    "author": "Santo Expedito — Causas Urgentes"
+  },
+  {
+    "title": "Oração e Bênção de Santo Antônio (Providência e Família)",
+    "reference": "Santo Antônio de Pádua — Doutor da Igreja",
+    "theme": "familia",
+    "devotion_key": "santo_antonio",
+    "text": "Glorioso Santo Antônio, amigo do Menino Jesus e servo fiel do Altíssimo, a vós recorro com filial confiança. Olhai para a minha casa, para a minha família e para as minhas necessidades materiais e espirituais. Afastai de nós todo desespero e fazei que nunca falte o pão de cada dia nem a fé viva em nossos corações. Alcançai-nos a graça que hoje vos peço e ensinai-nos a amar a Deus sobre todas as coisas. Amém.",
+    "source": "Tradição Católica",
+    "license": "Domínio Público (Tradição Imemorial)",
+    "author": "Santo Antônio de Pádua — Doutor da Igreja"
+  },
+  {
+    "title": "Consagração a Nossa Senhora Aparecida (Padroeira do Brasil)",
+    "reference": "Nossa Senhora Aparecida — Padroeira do Brasil",
+    "theme": "protecao",
+    "devotion_key": "nossa_senhora",
+    "text": "Ó Maria Santíssima, pelos merecimentos de vosso Filho Jesus Cristo, em vossa querida imagem de Aparecida, espalhais inúmeros benefícios sobre todo o Brasil. Eu, cheio de gratidão e fé, me consagro hoje inteiramente a vós. Consagro-vos meus olhos, meus ouvidos, minha boca, meu coração e todo o meu ser. Guardai-me e defendei-me como coisa e propriedade vossa. Abençoai minha família e livrai-nos de todo o mal. Amém.",
+    "source": "Tradição Católica",
+    "license": "Domínio Público (Tradição Imemorial)",
+    "author": "Nossa Senhora Aparecida — Padroeira do Brasil"
+  },
+  {
+    "title": "Oração das 15h — Hora da Misericórdia",
+    "reference": "Hora da Misericórdia — 15h",
+    "theme": "misericordia",
+    "devotion_key": "divina_misericordia",
+    "source": "Tradição Católica — Devoção da Divina Misericórdia",
+    "license": "Domínio Público (Tradição Católica)",
+    "author": "Tradição da Divina Misericórdia",
+    "text": "Às três horas da tarde, imploro a vossa misericórdia, Senhor Jesus. Expirastes na cruz, mas a fonte da vida jorrou para as almas e abriu-se um oceano de misericórdia para o mundo inteiro. Ó Fonte de Vida, insondável Misericórdia Divina, envolvei o mundo inteiro e derramai-vos sobre nós. Ó Sangue e Água que jorrastes do Coração de Jesus como fonte de misericórdia para nós, eu confio em Vós. Jesus, eu confio em Vós. Amém."
+  },
+  {
+    "title": "Terço da Divina Misericórdia (Oração Breve das 15h)",
+    "reference": "Terço da Divina Misericórdia — 15h",
+    "theme": "misericordia",
+    "devotion_key": "divina_misericordia",
+    "source": "Tradição Católica — Devoção da Divina Misericórdia",
+    "license": "Domínio Público (Tradição Católica)",
+    "author": "Tradição da Divina Misericórdia",
+    "text": "Eterno Pai, eu vos ofereço o Corpo e o Sangue, a Alma e a Divindade de vosso diletíssimo Filho, Nosso Senhor Jesus Cristo, em expiação dos nossos pecados e dos do mundo inteiro. Pela sua dolorosa Paixão, tende misericórdia de nós e do mundo inteiro. Deus Santo, Deus Forte, Deus Imortal, tende piedade de nós e do mundo inteiro. Jesus, eu confio em Vós. Amém."
+  },
+  {
+    "title": "Súplica de Confiança à Divina Misericórdia (15h)",
+    "reference": "Divina Misericórdia — Súplica das 15h",
+    "theme": "misericordia",
+    "devotion_key": "divina_misericordia",
+    "source": "Tradição Católica — Devoção da Divina Misericórdia",
+    "license": "Domínio Público (Tradição Católica)",
+    "author": "Tradição da Divina Misericórdia",
+    "text": "Senhor Jesus, nesta Hora da Misericórdia em que abristes os braços na cruz por amor a nós, entrego nas vossas mãos minha família, minhas preocupações e todos os que hoje sofrem sem esperança. Lavai nossos medos com a vossa paz, alcançai os pecadores e consolai os aflitos. Nenhuma dor é grande demais para o vosso amor. Jesus, manso e humilde de coração, eu confio em Vós. Amém."
   }
 ]

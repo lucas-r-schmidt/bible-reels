@@ -132,11 +132,25 @@
                   <span>Liturgia diária comentada</span>
                 </div>
               </button>
+              <button class="dropdown-item" data-create="gospel_devotional">
+                <i data-lucide="sun"></i>
+                <div>
+                  <strong>Café com Deus (Gospel)</strong>
+                  <span>Palavra de Fé & Oração Matinal</span>
+                </div>
+              </button>
               <button class="dropdown-item" data-create="prayer">
                 <i data-lucide="shield-check"></i>
                 <div>
                   <strong>Oração Clássica</strong>
                   <span>Salmo 91, São Bento, Serenidade...</span>
+                </div>
+              </button>
+              <button class="dropdown-item" data-create="mercy">
+                <i data-lucide="heart-handshake"></i>
+                <div>
+                  <strong>Hora da Misericórdia (15h)</strong>
+                  <span>Divina Misericórdia — Jesus, eu confio em Vós</span>
                 </div>
               </button>
               <button class="dropdown-item" data-create="psalm">
@@ -158,6 +172,20 @@
                 <div>
                   <strong>Versículo da Bíblia</strong>
                   <span>Coleta e formatação de texto</span>
+                </div>
+              </button>
+              <button class="dropdown-item" data-create="story">
+                <i data-lucide="clapperboard"></i>
+                <div>
+                  <strong>História Bíblica 3D</strong>
+                  <span>Desenho 3D animado para revisão</span>
+                </div>
+              </button>
+              <button class="dropdown-item" data-create="place">
+                <i data-lucide="landmark"></i>
+                <div>
+                  <strong>Como Era na Bíblia</strong>
+                  <span>Reconstrução histórica arqueológica</span>
                 </div>
               </button>
               <button class="dropdown-item" id="btn-menu-cut" data-scroll-cut="true">
@@ -374,6 +402,13 @@
             </div>
           </div>
 
+          <!-- Eixo 0: Seletor de Canal / Nicho -->
+          <div class="status-tabs" id="content-niche-tabs" role="tablist" style="margin-bottom: 8px;">
+            <button class="status-tab active" data-niche="all"><i data-lucide="layers"></i> Todos os Canais</button>
+            <button class="status-tab" data-niche="catholic"><i data-lucide="cross"></i> Canal Católico</button>
+            <button class="status-tab" data-niche="gospel"><i data-lucide="sun"></i> Canal Gospel / Evangélico</button>
+          </div>
+
           <!-- Eixo 1: Tabs de Status -->
           <div class="status-tabs" id="content-status-tabs" role="tablist">
             <button class="status-tab active" data-status="all">Todos <span class="tab-count" id="count-all">0</span></button>
@@ -391,6 +426,7 @@
               <button class="cat-chip" data-category="saint">🕊️ Santo do Dia (<span id="count-saints">0</span>)</button>
               <button class="cat-chip" data-category="novena">🔥 Novenas (<span id="count-novenas">0</span>)</button>
               <button class="cat-chip" data-category="prayer">🙏 Orações (<span id="count-prayers">0</span>)</button>
+              <button class="cat-chip" data-category="story">🎬 Histórias & Locais (<span id="count-stories">0</span>)</button>
               <button class="cat-chip" data-category="community">🤝 Comunidade (<span id="count-community">0</span>)</button>
             </div>
 

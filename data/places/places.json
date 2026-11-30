@@ -1,0 +1,283 @@
+[
+  {
+    "id": "mar_galileia_barco_pesca",
+    "name": "Mar da Galileia e Barco de Pesca (Séc. I)",
+    "region": "Galileia",
+    "period": "Século I d.C.",
+    "archaeological_facts": [
+      "Barco da Galileia (descoberto em Ginosar, 1986): cerca de 8,2 m de comprimento por 2,3 m de largura e 1,3 m de profundidade.",
+      "Construção mista de tábuas de cedro e cavernas de carvalho fixadas por encaixes de espiga e cavilha, típica de carpintaria naval judaica do séc. I.",
+      "Impulsionado por quatro remos e um mastro central com vela quadrada de linho bruto; capacidade aproximada para 15 pessoas.",
+      "Margens norte e oeste marcadas por pedras vulcânicas de basalto escuro, praias de cascalho e colinas calcárias áridas sujeitas a ventos súbitos descendo do Golã."
+    ],
+    "materials": "cedar and oak wooden hull planks, rough linen square sail, hemp ropes, stone anchor, dark volcanic basalt shoreline rocks",
+    "clothing": "humble 1st-century Galilean fishermen tunics of unbleached wool and coarse linen in earth tones (ochre, muted brown, faded indigo), rope belts, worn leather sandals",
+    "flora_climate": "semi-arid Galilean hills, reeds and oleander along stony shore, sudden gusty lake squalls",
+    "lighting": "warm Mediterranean golden sunset or dramatic storm dusk breaking into silver moonlight",
+    "prompt_base_en": "1st-century Sea of Galilee wooden fishing boat (around 8 meters long, cedar and oak planks, single square linen sail, wooden oars), dark basalt pebbles along shoreline, dry Galilean hills in distance, authentic 1st-century Galilean fishermen wearing simple coarse wool and linen tunics",
+    "forbidden_anachronisms": [
+      "fiberglass boat",
+      "outboard motor",
+      "metal hull",
+      "life jacket",
+      "modern dock",
+      "yacht",
+      "lighthouse"
+    ],
+    "sources": [
+      "Israel Antiquities Authority / Yigal Allon Centre (Ancient Galilee Boat, Ginosar)",
+      "Wikipedia: Sea of Galilee Boat (1st century CE)"
+    ],
+    "confidence": "high"
+  },
+  {
+    "id": "cafarnaum_vila_pescadores",
+    "name": "Cafarnaum — Vila de Pescadores",
+    "region": "Margem Norte do Mar da Galileia",
+    "period": "Século I d.C.",
+    "archaeological_facts": [
+      "Casas modestas construídas com pedras vulcânicas negras de basalto local sem argamassa elaborada, ligadas por pátios familiares abertos (insulae).",
+      "Telhados planos feitos de vigas de madeira, caniços e camadas de barro compactado, acessíveis por escada externa de pedra.",
+      "Chão de basalto irregular e utensílios cotidianos de pedra calcária, cerâmica vermelha simples e mós manuais de basalto."
+    ],
+    "materials": "black volcanic basalt stone walls, flat timber-and-mud roofs, dusty unpaved lanes, red clay storage jars, basalt hand mills",
+    "clothing": "simple knee-to-ankle linen and wool tunics, modest woven head coverings, leather sandals",
+    "flora_climate": "warm dry lakeside village, olive and fig trees in courtyards, dusty earthen streets",
+    "lighting": "bright morning Levantine sunlight casting crisp shadows against dark basalt walls",
+    "prompt_base_en": "1st-century Capernaum fishing village built from dark black basalt fieldstone walls, shared stone courtyards, flat mud-and-reed roofs with outside stone stairs, earthen jars, dirt lanes beside the Sea of Galilee",
+    "forbidden_anachronisms": [
+      "concrete",
+      "red brick",
+      "glass window",
+      "tiled roof",
+      "paved road",
+      "streetlamp"
+    ],
+    "sources": [
+      "Franciscan Custody excavations of Capernaum (1st-century Insula Sacra)",
+      "Wikipedia: Capernaum archaeology"
+    ],
+    "confidence": "high"
+  },
+  {
+    "id": "jerusalem_templo_herodes",
+    "name": "Jerusalém e o Segundo Templo (Herodes)",
+    "region": "Judeia",
+    "period": "Século I d.C. (antes de 70 d.C.)",
+    "archaeological_facts": [
+      "Plataforma monumental revestida de grandes blocos de calcário creme-dourado de Jerusalém (ashlar) com bordas rebaixadas.",
+      "Pórticos colunados em estilo clássico ao redor do Pátio dos Gentios e amplas escadarias de pedra ao sul (Escadarias de Hulda).",
+      "Importante: a cúpula dourada islâmica (Domo da Rocha) foi construída apenas no séc. VII d.C. e jamais deve aparecer no séc. I."
+    ],
+    "materials": "dressed pale golden-white Jerusalem limestone ashlar blocks, tall fluted stone portico columns, stone steps, bronze oil lamps",
+    "clothing": "woven wool and linen tunics, prayer shawls with fringes (tallit), priests in white linen garments",
+    "flora_climate": "arid Judean highland ridge, cypress and olive trees beyond stone walls, bright high-altitude sun",
+    "lighting": "radiant warm limestone reflection under clear Judean sky",
+    "prompt_base_en": "1st-century Second Temple Mount in Jerusalem before 70 CE, pale golden-white Jerusalem limestone ashlar walls, monumental colonnaded stone porticoes and broad stone staircases, open paved stone courtyard with 1st-century Judean pilgrims in woven tunics",
+    "forbidden_anachronisms": [
+      "dome of the rock",
+      "golden dome",
+      "minaret",
+      "mosque",
+      "stained glass",
+      "gothic arch"
+    ],
+    "sources": [
+      "Israel Museum Holyland Model of Jerusalem (Second Temple Period)",
+      "Flavius Josephus, The Jewish War / Antiquities (Public Domain)"
+    ],
+    "confidence": "high"
+  },
+  {
+    "id": "belem_gruta_pastores",
+    "name": "Belém e Gruta dos Pastores",
+    "region": "Judeia (sul de Jerusalém)",
+    "period": "Século I a.C. / I d.C.",
+    "archaeological_facts": [
+      "Habitações rurais simples frequentemente construídas à frente ou acima de grutas naturais de calcário usadas para abrigar animais à noite.",
+      "Manjedouras arqueológicas da região eram tipicamente escavadas em blocos de pedra calcária, não apenas madeira europeia medieval.",
+      "Colinas em terraços de pedra seca com oliveiras, cavernas pastoris e noites frias de inverno nas terras altas."
+    ],
+    "materials": "natural pale limestone cave walls, stone-carved feeding manger, dry straw, clay oil lamp, rough timber beams",
+    "clothing": "heavy undyed sheep wool cloaks, coarse tunics, shepherds carrying wooden staffs",
+    "flora_climate": "cool crisp Judean hill night, terraced olive groves, sparse scrub",
+    "lighting": "warm amber glow of small clay oil lamps contrasting with deep starry indigo sky",
+    "prompt_base_en": "1st-century Bethlehem limestone cave shelter integrated into a humble stone dwelling, stone-carved manger lined with clean straw, clay oil lamp glowing warmly, rugged terraced Judean hillside under starry night sky",
+    "forbidden_anachronisms": [
+      "european wooden barn",
+      "glass lantern",
+      "glass window",
+      "pine christmas tree",
+      "medieval castle"
+    ],
+    "sources": [
+      "Archaeological surveys of Bethlehem cave dwellings and stone mangers",
+      "Wikipedia: Church of the Nativity / Shepherds' Field archaeology"
+    ],
+    "confidence": "high"
+  },
+  {
+    "id": "nazare_aldeia_carpinteiro",
+    "name": "Nazaré — Aldeia e Oficina de Carpintaria",
+    "region": "Baixa Galileia",
+    "period": "Século I d.C.",
+    "archaeological_facts": [
+      "Pequena aldeia agrícola de cerca de 200 a 400 habitantes em encosta calcária com cavernas de armazenagem e prensas escavadas na rocha.",
+      "Oficina do artesão (tekton) lidava com madeira e pedra: enxó manual, serra de arco simples, broca de arco e cunhas de madeira.",
+      "Casas cúbicas modestas de pedra calcária argamassada com barro e palha."
+    ],
+    "materials": "rough white-beige limestone, mud mortar, hand-hewn olive and sycamore timber, iron hand adze, bow drill, pottery water jars",
+    "clothing": "simple working wool/linen tunics tied at waist, dusty leather sandals",
+    "flora_climate": "sunny limestone hillside, olive trees, almond blossoms, terraced gardens",
+    "lighting": "warm dappled afternoon sun entering open stone workshop doorway",
+    "prompt_base_en": "small 1st-century Galilean hillside village of Nazareth, modest cubes of rough limestone and mud plaster, open artisan workshop with hand-hewn wood beams, wooden yoke, ancient hand adze and stone tools, olive trees outside",
+    "forbidden_anachronisms": [
+      "steel saw",
+      "electric drill",
+      "modern workbench",
+      "painted drywall",
+      "glass window",
+      "asphalt"
+    ],
+    "sources": [
+      "Nazareth Village archaeological reconstruction & IAA 1st-century excavations",
+      "Wikipedia: Nazareth (1st-century archaeology)"
+    ],
+    "confidence": "high"
+  },
+  {
+    "id": "rio_jordao_deserto_judeia",
+    "name": "Rio Jordão e Deserto da Judeia",
+    "region": "Vale do Jordão",
+    "period": "Século I d.C.",
+    "archaeological_facts": [
+      "Trecho sinuoso de rio turvo e estreito margeado por vegetação densa de juncos, caniços e tamargueiras em contraste com barrancos argilosos claros.",
+      "Ao redor estendem-se colinas secas de marga branca e ocre do deserto da Judeia (área de Qasr al-Yahud / Betânia além do Jordão)."
+    ],
+    "materials": "muddy winding river water, sandy gravel riverbanks, tall river reeds, tamarisk bushes, pale chalky desert cliffs",
+    "clothing": "simple earth-toned tunics, camel-hair or coarse woven mantle, leather belt",
+    "flora_climate": "hot arid valley, dense riverside reeds and tamarisk shrubs surrounded by barren desert hills",
+    "lighting": "clear morning sun reflecting gently on shallow river water with soft golden sky rays",
+    "prompt_base_en": "1st-century Jordan River at Bethany beyond the Jordan, gentle muddy river bends lined with tall green reeds and tamarisk shrubs, pale ochre marl desert cliffs under bright sky",
+    "forbidden_anachronisms": [
+      "concrete steps",
+      "metal railing",
+      "bridge",
+      "plastic",
+      "modern clothing"
+    ],
+    "sources": [
+      "UNESCO World Heritage Site: Baptism Site 'Bethany Beyond the Jordan' (Al-Maghtas)",
+      "Wikipedia: Al-Maghtas / Qasr el Yahud"
+    ],
+    "confidence": "high"
+  },
+  {
+    "id": "monte_das_oliveiras_getsemani",
+    "name": "Monte das Oliveiras e Jardim do Getsêmani",
+    "region": "Encosta leste de Jerusalém",
+    "period": "Século I d.C.",
+    "archaeological_facts": [
+      "Olival ancestral com árvores retorcidas de troncos nodulosos e muros baixos de pedra seca.",
+      "O nome Getsêmani (Gat-Shemanim) significa 'prensa de azeite', remetendo às grandes mós e prensas de pedra calcária instaladas em grutas da encosta."
+    ],
+    "materials": "gnarled ancient olive trees, dry-stacked limestone terrace walls, rocky limestone outcrops, distant stone walls of 1st-century Jerusalem",
+    "clothing": "heavy wool night mantles against cool mountain evening air, simple linen tunics",
+    "flora_climate": "cool Judean highland night, silvery-green olive leaves, dry rocky grass",
+    "lighting": "silvery full-moon light filtering through olive branches and warm distant torchlight",
+    "prompt_base_en": "1st-century Garden of Gethsemane on the Mount of Olives at night, gnarled ancient olive trees, dry-stacked limestone wall, distant limestone walls of Jerusalem without modern buildings, serene silver moonlight",
+    "forbidden_anachronisms": [
+      "dome of the rock",
+      "electric floodlight",
+      "paved path",
+      "iron fence",
+      "modern city skyline"
+    ],
+    "sources": [
+      "Botanical and archaeological studies of Gethsemane olive grove (CNR Italy / Studium Biblicum Franciscanum)",
+      "Wikipedia: Gethsemane"
+    ],
+    "confidence": "high"
+  },
+  {
+    "id": "deserto_sinai_exodo",
+    "name": "Deserto do Sinai e Acampamento do Êxodo",
+    "region": "Península do Sinai",
+    "period": "Idade do Bronze / Período do Êxodo",
+    "archaeological_facts": [
+      "Desfiladeiros áridos de granito e arenito avermelhado com planícies pedregosas e escassos arbustos de acácia.",
+      "Tendas nômades antigas do Oriente Próximo eram tecidas de pelo escuro de cabra sustentado por estacas de madeira e cordas de fibra."
+    ],
+    "materials": "reddish sandstone canyons, rocky desert sand, dark woven goat-hair nomad tents, acacia wood poles, clay vessels",
+    "clothing": "simple woven desert wraps, headcloths against sun and sand, leather sandals",
+    "flora_climate": "intense arid desert sun, sparse thorny acacia trees, wind-swept stone ridges",
+    "lighting": "dramatic warm desert sunlight with towering sunlit clouds",
+    "prompt_base_en": "ancient Sinai desert canyon with weathered red sandstone cliffs, rocky sand plain, dark woven goat-hair tents pitched near sparse acacia trees, vast sky with dramatic golden sunlight",
+    "forbidden_anachronisms": [
+      "canvas camping tent",
+      "plastic water bottle",
+      "jeep",
+      "power line",
+      "sunglasses"
+    ],
+    "sources": [
+      "Biblical Archaeology Society / Ancient Near Eastern nomadic tent ethnography",
+      "Wikipedia: Sinai Peninsula"
+    ],
+    "confidence": "medium"
+  },
+  {
+    "id": "babilonia_exilio",
+    "name": "Babilônia no Tempo do Exílio",
+    "region": "Mesopotâmia (Rio Eufrates)",
+    "period": "Século VI a.C.",
+    "archaeological_facts": [
+      "Arquitetura monumental mesopotâmica erguida em tijolos de barro cozido e secados ao sol, destacando fachadas esmaltadas em azul-cobalto e relevos ocre (como o Portal de Ishtar).",
+      "Canais de irrigação margeados por tamareiras e salgueiros ao longo do rio Eufrates."
+    ],
+    "materials": "sun-dried mudbrick walls, cobalt-blue glazed ceramic reliefs, Euphrates river water canals, woven reed baskets",
+    "clothing": "Mesopotamian and exiled Judean woven wool robes in earth, crimson and indigo hues",
+    "flora_climate": "warm river oasis, date palms, river reeds and willows along canals",
+    "lighting": "golden Mesopotamian late-afternoon glow reflecting in canal water",
+    "prompt_base_en": "6th-century BCE ancient Babylon beside the Euphrates irrigation canals, warm mudbrick city walls and cobalt-blue glazed brick gate in distance, date palms and weeping willows along riverbank",
+    "forbidden_anachronisms": [
+      "concrete",
+      "steel",
+      "modern ruins",
+      "scaffold",
+      "modern bridge"
+    ],
+    "sources": [
+      "Pergamon Museum / Robert Koldewey excavations of Babylon (6th century BCE)",
+      "Wikipedia: Babylon / Ishtar Gate"
+    ],
+    "confidence": "high"
+  },
+  {
+    "id": "jerico_estrada_judeia",
+    "name": "Estrada de Jerusalém a Jericó",
+    "region": "Deserto da Judeia (Wadi Qelt)",
+    "period": "Século I d.C.",
+    "archaeological_facts": [
+      "Caminho íngreme e poeirento descendo mais de mil metros entre desfiladeiros calcários áridos (Wadi Qelt), com cavernas nas escarpas e pequeno oásis de palmeiras perto de Jericó.",
+      "Viajantes levavam cantis de barro ou odres de couro e pequeno saco de viagem."
+    ],
+    "materials": "narrow stony dirt mountain trail, steep pale limestone canyon cliffs, leather waterskin, coarse stone wayside inn courtyard",
+    "clothing": "dusty travel cloaks, simple linen tunics, woven head scarves, wooden walking staff",
+    "flora_climate": "harsh dry rocky ravine transitioning to date palms in Jericho oasis below",
+    "lighting": "bright midday Mediterranean desert glare softened by warm cliff shadows",
+    "prompt_base_en": "1st-century rocky dirt road winding through steep pale limestone desert cliffs between Jerusalem and Jericho, dusty stone trail, date palms far in valley oasis",
+    "forbidden_anachronisms": [
+      "asphalt road",
+      "guardrail",
+      "road sign",
+      "modern backpack",
+      "sneakers"
+    ],
+    "sources": [
+      "Historical geography of Wadi Qelt Roman-era Ascent of Adummim",
+      "Wikipedia: Wadi Qelt / Road from Jerusalem to Jericho"
+    ],
+    "confidence": "high"
+  }
+]

@@ -6,12 +6,14 @@ Formata texto, gera hashtags e cria prompt visual cinematográfico.
 """
 import json
 import re
+import sqlite3
 
 import google.generativeai as genai
 import requests
 
 from config.settings import (
     AI_CONTENT_DISCLOSURE,
+    DB_PATH,
     GEMINI_API_KEY,
     GEMINI_MODEL,
     CONTENT_LANGUAGE,
@@ -45,7 +47,7 @@ def _build_prompt(reference: str, text: str, theme: str = "general") -> str:
 - Inclua nas hashtags termos como: meiodia, fe, perseveranca, forca, sabedoria, reflexaododia, versiculododia.
 - O visual_prompt DEVE ser raios de sol radiantes ao meio-dia sobre montanhas ou campos verdejantes, céu claro e iluminação inspiradora."""
     elif theme == "evening":
-        theme_directive = """DIRETRIZ DE TEMA NOTURNO (18:00):
+        theme_directive = """DIRETRIZ DE TEMA NOTURNO (19:30):
 - Foco em serenidade, paz, gratidão e descanso noturno para hashtags e visual_prompt.
 - Inclua nas hashtags termos como: boanoite, gratidao, paz, descanso, alivio, oracaodanoite, fe.
 - O visual_prompt DEVE ser um entardecer sereno, pôr do sol suave sobre lago calmo ou céu estrelado tranquilo."""
@@ -63,7 +65,7 @@ def _build_prompt(reference: str, text: str, theme: str = "general") -> str:
 - Inclua nas hashtags: naotemas, coragem, vitoria, protecaodivina, fe."""
     elif theme == "familia":
         theme_directive = """DIRETRIZ PARA FAMÍLIA E LAR:
-- O gancho (hook_title) DEVE blindar o lar e os filhos (ex: '30 segundos para blindar seu lar contra todo mal', 'Receba esta bênção sobre a sua casa hoje', 'Nenhum mal prevalecerá contra a sua família').
+- O gancho (hook_title) DEVE blindar o lar e os filhos (ex: 'Pare um instante e blinde seu lar contra todo mal', 'Receba esta bênção sobre a sua casa hoje', 'Nenhum mal prevalecerá contra a sua família').
 - Inclua nas hashtags: familia, lardepaz, bencaodivina, casadeoracao, amorfamiliar."""
     elif theme == "sunday_blessing":
         theme_directive = """DIRETRIZ DE DOMINGO (BÊNÇÃO DA SEMANA):
@@ -81,17 +83,134 @@ O texto do versículo bíblico NÃO PODE SER ALTERADO, PARAFRASEADO, RESUMIDO OU
 Deve ser 100% FIEL e EXATO ao texto sagrado original da Bíblia fornecido abaixo.
 NUNCA invente palavras, nem altere a tradução, nem adicione frases próprias no texto do versículo.
 
+{_variety_rule_block()}
+
 Versículo bíblico:
 Referência: {reference}
 Texto Sagrado: {text}
 
 Gere um objeto JSON estrito com exatamente as seguintes chaves:
 {{
-  "hook_title": "Gancho magnético de 4 a 8 palavras para os PRIMEIROS 3 SEGUNDOS do vídeo. Use interrupção de padrão, acolhimento de dor ou promessa concreta (ex: 'Não continue seu dia sem ouvir isso', 'Se seu coração está pesado, ouça agora', '30 segundos para blindar sua casa'). NUNCA use frases batidas como 'Deus tem um recado para você', 'Leia antes de dormir' ou 'Uma palavra para seu coração'.",
+  "hook_title": "Gancho magnético de 4 a 7 palavras (MÁXIMO 38 caracteres para não cortar no celular, capitalização natural sem TUDO MAIÚSCULO). DEVE citar referência/nome concreto (ex: '{reference}') e stakes reais do dia (ex: 'Salmo 27: força na espera hoje', 'Sem paz? Leia {reference} agora'). NUNCA mencione duração ('30 segundos', '1 minuto'), nunca use clichês ('Deus tem um recado para você', 'Leia antes de dormir', 'Uma palavra para seu coração', 'Antes de seguir', 'Não continue seu dia') nem rótulos ('Versículo do Dia').",
   "formatted_text": "{text}\\n\\n— {reference}",
   "hashtags": ["lista", "de", "10", "a", "15", "hashtags", "sem", "o", "simbolo", "#"],
   "visual_prompt": "Descrição cinematográfica em inglês para fundo de vídeo/imagem (natureza, paisagem serena, sem pessoas, sem texto). Máximo 50 palavras."
 }}"""
+
+
+def _get_recent_hooks(limit: int = 8) -> list[str]:
+    """Busca os ganchos recentes no banco para evitar repetição nos prompts."""
+    if not DB_PATH.exists():
+        return []
+    conn = None
+    try:
+        conn = sqlite3.connect(str(DB_PATH))
+        rows = conn.execute(
+            "SELECT hook_title FROM posts WHERE hook_title IS NOT NULL AND hook_title != '' ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [r[0].strip() for r in rows if r and r[0] and r[0].strip()]
+    except Exception:
+        return []
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def _variety_rule_block(limit: int = 8) -> str:
+    recent_hooks = _get_recent_hooks(limit)
+    recent_clause = (
+        f" NUNCA repita a estrutura destes ganchos recentes: {', '.join(recent_hooks)}."
+        if recent_hooks else ""
+    )
+    return (
+        f"REGRA DE VARIEDADE E RETENÇÃO (0-3s):{recent_clause} "
+        "O gancho (hook_title) DEVE ter no máximo 38 caracteres (corte mobile), "
+        "conter Nome concreto ou Número (nome do Santo, Salmo nº, livro/capítulo bíblico ou Oração) "
+        "+ o que está em jogo hoje (stakes/contraste/pergunta direta). "
+        "PROIBIDO começar com 'Antes de seguir', 'Antes de continuar', 'Não continue seu dia sem ouvir', "
+        "'Deus tem um recado para você', 'Leia antes de dormir' ou 'Uma palavra para seu coração'."
+    )
+
+
+_COLD_LABEL_HOOK_RE = re.compile(
+    r"^\s*(?:"
+    r"santo do dia\b|"
+    r"evangelho (?:do dia|de hoje)\b|"
+    r"palavra de salva[çc][aã]o\b|"
+    r"salmo (?:de prote[çc][aã]o(?:\s+e\s+paz)?|do dia)\b|"
+    r"ora[çc][aã]o (?:para seu lar|poderosa)\b|"
+    r"novena\s*:"
+    r")",
+    re.IGNORECASE,
+)
+
+_BANNED_CLICHE_RE = re.compile(
+    r"(?:"
+    r"^\s*(?:antes de (?:seguir|continuar)|n[aã]o continue seu dia sem ouvir)\b|"
+    r"\bdeus tem um recado para voc[eê]\b|"
+    r"^\s*leia antes de dormir\b|"
+    r"\buma palavra para seu cora[çc][aã]o\b"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def _sanitize_hook_title(hook: str | None, default_fallback: str) -> str:
+    """Garante gancho curto (<= 42 chars), sem duração, sem clichês, sem rótulos frios nem spam em CAIXA ALTA."""
+    if not hook:
+        return default_fallback
+    clean = hook.strip(' "\'“”«»')
+    if not clean:
+        return default_fallback
+    # Se mencionar segundos ou minutos, descarta para evitar inconsistência de duração
+    if re.search(r"\b\d+\s*(?:segundos?|seg|minutos?|min)\b", clean, re.IGNORECASE):
+        log.info(f"Gancho descartado por conter referência de tempo ('{clean}'). Usando fallback: '{default_fallback}'")
+        return default_fallback
+    if _BANNED_CLICHE_RE.search(clean):
+        log.info(f"Gancho descartado por clichê proibido ('{clean}'). Usando fallback: '{default_fallback}'")
+        return default_fallback
+    if _COLD_LABEL_HOOK_RE.search(clean):
+        log.info(f"Gancho descartado por rótulo genérico ('{clean}'). Usando fallback: '{default_fallback}'")
+        return default_fallback
+    all_caps_words = re.findall(r"\b[A-ZÀ-Ý]{3,}\b", clean)
+    if len(all_caps_words) > 2:
+        log.info(f"Gancho descartado por excesso de CAIXA ALTA ('{clean}'). Usando fallback: '{default_fallback}'")
+        return default_fallback
+    return clean if len(clean) <= 42 else default_fallback
+
+
+def _extract_short_gospel_ref(reference: str) -> str:
+    m = re.search(r"\(([1-3]?\s*[A-Za-zÀ-ÿ]+\s*\d+)", reference or "")
+    if m:
+        return re.sub(r"\s+", " ", m.group(1)).strip()
+    m2 = re.search(r"\b([1-3]?\s*[A-Za-zÀ-ÿ]{2,}\s*\d+)\b", reference or "")
+    return re.sub(r"\s+", " ", m2.group(1)).strip() if m2 else ""
+
+
+def _verse_default_hook(reference: str, theme: str = "general") -> str:
+    short_vref = _extract_short_gospel_ref(reference) or reference.strip()[:16]
+    if theme in ("midday", "cansaco"):
+        return f"{short_vref}: força para não desistir"[:40]
+    return f"{short_vref}: paz contra a angústia"[:40]
+
+
+def _extract_short_prayer_label(clean_title: str, is_psalm: bool) -> str:
+    if is_psalm:
+        m_num = re.search(r"(?:salmos?|sl)\s*(\d+)", clean_title or "", re.IGNORECASE)
+        return f"Salmo {m_num.group(1)}" if m_num else "Salmo do Dia"
+    base = re.sub(r"\s*\([^)]*\)", "", clean_title or "").strip()
+    if len(base) <= 18:
+        return base or "Oração"
+    words = base.split()
+    out = ""
+    for w in words:
+        cand = f"{out} {w}".strip()
+        if len(cand) > 18:
+            break
+        out = cand
+    return out or base[:18].strip()
+
 
 def format_verse_groq(reference: str, text: str, theme: str = "general") -> dict | None:
     """Fallback usando Groq Cloud API."""
@@ -144,8 +263,8 @@ def format_verse_groq(reference: str, text: str, theme: str = "general") -> dict
             if isinstance(tag, str) and tag.strip()
         ]
 
-        hook = result.get("hook_title", "").strip(' "\'“”«»')
-        result["hook_title"] = hook if (hook and len(hook) <= 60) else "UMA PALAVRA PARA SEU CORAÇÃO"
+        hook = result.get("hook_title", "")
+        result["hook_title"] = _sanitize_hook_title(hook, _verse_default_hook(reference, theme))
 
         # Fidelidade bíblica absoluta: o texto bíblico nunca é alterado por paráfrase
         result["formatted_text"] = f"{text.strip()}\n\n— {reference.strip()}"
@@ -184,8 +303,8 @@ def format_verse(reference: str, text: str, theme: str = "general") -> dict | No
                 for tag in result["hashtags"]
                 if isinstance(tag, str) and tag.strip()
             ]
-            hook = result.get("hook_title", "").strip(' "\'“”«»')
-            result["hook_title"] = hook if (hook and len(hook) <= 60) else "UMA PALAVRA PARA SEU CORAÇÃO"
+            hook = result.get("hook_title", "")
+            result["hook_title"] = _sanitize_hook_title(hook, _verse_default_hook(reference, theme))
             # Fidelidade bíblica absoluta: o texto bíblico nunca é alterado por paráfrase
             result["formatted_text"] = f"{text.strip()}\n\n— {reference.strip()}"
             log.info(f"Formatado via Gemini: {reference} ({len(result['hashtags'])} hashtags, hook: {result['hook_title']})")
@@ -252,18 +371,30 @@ Contar com riqueza de detalhes a trajetória de vida, feitos históricos e santi
 Oração solene dedicada a {saint_name} terminando com Amém.
 
 4) Chamada de Fé (CTA):
-"Deixe o seu 'Amém' nos comentários e peça a intercessão de {saint_name} para sua vida e família! 🙏✨"
+"Peça a intercessão de {saint_name}: escreva nos comentários a sua intenção ou o nome de quem você coloca em oração, deixe seu Amém e siga nosso perfil! 🙏✨"
 
 5) Bloco de hashtags no final.
 
+{_variety_rule_block()}
+
 Retorne EXCLUSIVAMENTE um objeto JSON estrito com exatamente as seguintes chaves:
 {{
-  "hook_title": "Gancho magnético de 4 a 8 palavras para os PRIMEIROS 3 SEGUNDOS do vídeo despertando curiosidade biográfica e fé inabalável (ex: 'O que esse santo fez vai te dar forças hoje', 'A história secreta deste santo da sua causa', 'Antes de desistir hoje, conheça a história dele'). NUNCA use rótulos jornalísticos como 'SANTO DO DIA: NOME'.",
+  "hook_title": "Gancho magnético de 4 a 7 palavras (MÁXIMO 38 caracteres, sem TUDO MAIÚSCULO). DEVE conter o nome do santo ('{saint_name}') e um conflito/risco concreto (ex: 'Por que {saint_name} arriscou tudo?', 'O segredo que guiou {saint_name}'). NUNCA use 'SANTO DO DIA' nem mencione duração.",
   "card_text": "{text}\\n\\n— {saint_name}",
   "caption": "Texto completo da legenda seguindo rigorosamente a estrutura acima, narrando a história de vida do santo com profundidade e reverência.",
   "hashtags": ["santododia", "fe", "oracao", "catolicismo", "igrejacatolica", "reelsbrasil", "devocional"],
   "visual_prompt": "Cinematic sacred and reverent scene of {saint_name}, warm golden divine light rays, sacred art style, peaceful and majestic holy atmosphere, serene church architecture or soft clouds with subtle halo illumination, no text, no modern objects, 8k resolution"
 }}"""
+
+    saint_short = saint_name.strip()
+    if len(saint_short) > 19:
+        tokens = saint_short.split()
+        saint_short = f"{tokens[0]} {tokens[-1]}" if len(tokens) >= 2 else saint_short[:19]
+    if len(saint_short) > 19:
+        saint_short = saint_short[:19].strip()
+    saint_default_hook = f"Por que {saint_short} arriscou tudo?"
+    if len(saint_default_hook) > 40:
+        saint_default_hook = f"A força de {saint_short} na dor"[:40]
 
     # 1. Tenta Gemini Flash
     try:
@@ -291,8 +422,7 @@ Retorne EXCLUSIVAMENTE um objeto JSON estrito com exatamente as seguintes chaves
                 if isinstance(tag, str) and tag.strip()
             ]
             card_txt = f"{text.strip()}\n\n— {saint_name}"
-            raw_h = data.get("hook_title", "").strip(' "\'“”«»')
-            final_hook = raw_h if (raw_h and len(raw_h) <= 70 and not raw_h.lower().startswith("santo do dia")) else f"O QUE {saint_name.upper()} FEZ EM VIDA VAI MUDAR SUA FÉ HOJE"
+            final_hook = _sanitize_hook_title(data.get("hook_title", ""), saint_default_hook)
             log.info(f"Post do Santo do Dia ({saint_name}) formatado com sucesso via Gemini (hook: {final_hook}).")
             return {
                 "hook_title": final_hook,
@@ -330,8 +460,7 @@ Retorne EXCLUSIVAMENTE um objeto JSON estrito com exatamente as seguintes chaves
                         for tag in data_g.get("hashtags", [])
                         if isinstance(tag, str) and tag.strip()
                     ]
-                    raw_h = data_g.get("hook_title", "").strip(' "\'“”«»')
-                    final_hook = raw_h if (raw_h and len(raw_h) <= 70 and not raw_h.lower().startswith("santo do dia")) else f"O QUE {saint_name.upper()} FEZ EM VIDA VAI MUDAR SUA FÉ HOJE"
+                    final_hook = _sanitize_hook_title(data_g.get("hook_title", ""), saint_default_hook)
                     log.info(f"Post do Santo do Dia ({saint_name}) formatado com sucesso via Groq (hook: {final_hook}).")
                     return {
                         "hook_title": final_hook,
@@ -364,7 +493,7 @@ Retorne EXCLUSIVAMENTE um objeto JSON estrito com exatamente as seguintes chaves
         f"{history_text}\n\n"
         f"🙏 Oração de Intercessão:\n"
         f"\"{prayer_text}\"\n\n"
-        f"Deixe o seu \"Amém\" nos comentários e peça a intercessão de {saint_name} para sua vida e família! 🙏✨\n\n"
+        f"Peça a intercessão de {saint_name}: escreva nos comentários a sua intenção ou o nome de quem você coloca em oração, deixe seu Amém e siga nosso perfil! 🙏✨\n\n"
         f"{tags_line}"
     )
 
@@ -376,7 +505,7 @@ Retorne EXCLUSIVAMENTE um objeto JSON estrito com exatamente as seguintes chaves
 
     log.info(f"Usando template de alta fidelidade para Santo do Dia ({saint_name}).")
     return {
-        "hook_title": f"O QUE {saint_name.upper()} FEZ EM VIDA VAI TE DAR FORÇAS HOJE",
+        "hook_title": saint_default_hook,
         "formatted_text": card_text,
         "caption": caption,
         "hashtags": hashtags,
@@ -405,15 +534,24 @@ Texto Sagrado:
 REGRA CRÍTICA INEGOCIÁVEL:
 NUNCA altere ou parafraseie o texto bíblico do Evangelho.
 
+{_variety_rule_block()}
+
 Gere um objeto JSON estrito com as seguintes chaves:
 {{
-  "hook_title": "Gancho magnético de 4 a 8 palavras para os PRIMEIROS 3 SEGUNDOS do vídeo. Use urgência e acolhimento direto da dor (ex: 'Não continue seu dia sem ouvir isso hoje', 'Se o seu coração está pesado, ouça Jesus agora', 'Você precisava ouvir essa passagem hoje', 'Antes de continuar seu dia, receba esta palavra'). NUNCA use rótulos como 'O Evangelho do Dia', 'Palavra de Salvação' ou 'Evangelho de Hoje'.",
+  "hook_title": "Gancho magnético de 4 a 7 palavras (MÁXIMO 38 caracteres, sem TUDO MAIÚSCULO). DEVE citar Jesus ou a referência '{clean_ref}' + risco/urgência concreta (ex: 'O aviso de Jesus em Lc 21 hoje', 'Quando o medo bate, Jesus diz isto'). NUNCA mencione duração nem use 'O Evangelho do Dia', 'Palavra de Salvação', 'Evangelho de Hoje' ou 'Antes de seguir'.",
   "key_passage": "O trecho ou versículo central mais impactante do Evangelho lido (2 a 4 versículos exatos, cópia 100% fiel do texto acima, sem alterar nenhuma palavra, máximo 300 caracteres) para ser exibido na tela do vídeo.",
   "homily_reflection": "Uma reflexão pastoral/homilia concisa e profunda de 1 parágrafo (máximo 200 caracteres) aplicando a mensagem de Jesus para a vida diária dos fiéis hoje.",
-  "caption": "Legenda completa para redes sociais contendo: 1) Título solene '📖 Evangelho do Dia — {clean_ref}'; 2) Celebração se houver; 3) Texto completo do Evangelho; 4) Reflexão pastoral/homilia; 5) Chamada devocional ('Deixe seu Amém e compartilhe a Boa Nova'); 6) Bloco de hashtags católicas.",
+  "caption": "Legenda completa para redes sociais contendo: 1) Título solene '📖 Evangelho do Dia — {clean_ref}'; 2) Celebração se houver; 3) Texto completo do Evangelho; 4) Reflexão pastoral/homilia; 5) Chamada devocional ('Qual parte deste Evangelho mais falou com você hoje? Comente abaixo, deixe seu Amém e siga para o Evangelho diário! 🙏'); 6) Bloco de hashtags católicas.",
   "hashtags": ["evangelhododia", "palavradosenhor", "liturgiadiaria", "catolicismo", "fe", "evangelho", "reelsbrasil", "cristao", "bencaos"],
   "visual_prompt": "Descrição cinematográfica em inglês (15 a 25 palavras) da cena bíblica ESPECÍFICA deste Evangelho (ex se for mar/pesca: 'Ancient wooden boat on Sea of Galilee, dramatic golden sunrise, peaceful calm waters, 8k'; se for semeadura: 'Biblical farmer sowing seeds over sunlit golden hills of Judea, warm morning rays'; se for cura/compaixão: 'Compassionate Christ surrounded by reverent followers on rocky mountain path at dusk'). NUNCA use 'holy bible on altar' ou cenas genéricas repetitivas."
 }}"""
+
+    short_gospel_ref = _extract_short_gospel_ref(clean_ref)
+    gospel_default_hook = (
+        f"O aviso de Jesus em {short_gospel_ref} hoje"
+        if short_gospel_ref and len(f"O aviso de Jesus em {short_gospel_ref} hoje") <= 40
+        else "O aviso de Jesus que muda seu dia"
+    )
 
     # 1. Tenta Gemini
     try:
@@ -431,8 +569,9 @@ Gere um objeto JSON estrito com as seguintes chaves:
         if data.get("caption") and data.get("hook_title"):
             hashtags = [t.lstrip("#").strip() for t in data.get("hashtags", []) if isinstance(t, str) and t.strip()]
             key_p = data.get("key_passage", "").strip() or text.strip()[:300]
-            raw_g = data["hook_title"].strip(' "\'“”«»')
-            final_ghook = raw_g if (raw_g and len(raw_g) <= 70 and not any(k in raw_g.lower() for k in ("evangelho do dia", "palavra de salvação"))) else "NÃO CONTINUE SEU DIA SEM OUVIR ISSO HOJE"
+            final_ghook = _sanitize_hook_title(data["hook_title"], gospel_default_hook)
+            if any(k in final_ghook.lower() for k in ("evangelho do dia", "palavra de salvação")):
+                final_ghook = gospel_default_hook
             return {
                 "hook_title": final_ghook,
                 "formatted_text": f"{text.strip()}\n\n— {clean_ref}",
@@ -467,8 +606,9 @@ Gere um objeto JSON estrito com as seguintes chaves:
                 if data.get("caption") and data.get("hook_title"):
                     hashtags = [t.lstrip("#").strip() for t in data.get("hashtags", []) if isinstance(t, str) and t.strip()]
                     key_p = data.get("key_passage", "").strip() or text.strip()[:300]
-                    raw_g = data["hook_title"].strip(' "\'“”«»')
-                    final_ghook = raw_g if (raw_g and len(raw_g) <= 70 and not any(k in raw_g.lower() for k in ("evangelho do dia", "palavra de salvação"))) else "NÃO CONTINUE SEU DIA SEM OUVIR ISSO HOJE"
+                    final_ghook = _sanitize_hook_title(data["hook_title"], gospel_default_hook)
+                    if any(k in final_ghook.lower() for k in ("evangelho do dia", "palavra de salvação")):
+                        final_ghook = gospel_default_hook
                     return {
                         "hook_title": final_ghook,
                         "formatted_text": f"{text.strip()}\n\n— {clean_ref}",
@@ -491,7 +631,7 @@ Gere um objeto JSON estrito com as seguintes chaves:
         f"{celebration_line}"
         f"\"{clean_text}\"\n\n"
         f"🙏 Reflexão: A Palavra do Senhor nos convida a manter o coração vigilante e acolher a Sua misericórdia no dia a dia.\n\n"
-        f"Deixe seu \"Amém\" nos comentários e compartilhe esta mensagem sagrada! 🙏\n\n"
+        f"Qual parte deste Evangelho mais falou com você hoje? Comente abaixo, deixe seu \"Amém\" e siga para o Evangelho diário! 🙏\n\n"
         f"#evangelhododia #liturgiadiaria #fe #jesus #palavradedeus #catolicismo #reelsbrasil"
     )
 
@@ -509,7 +649,7 @@ Gere um objeto JSON estrito com as seguintes chaves:
         v_prompt_fallback = "Ancient reverent supper table with bread and chalice, warm holy candlelight"
 
     return {
-        "hook_title": "NÃO CONTINUE SEU DIA SEM OUVIR ISSO HOJE",
+        "hook_title": gospel_default_hook,
         "formatted_text": f"{clean_text}\n\n— {clean_ref}",
         "key_passage": key_fallback,
         "homily_reflection": "A Palavra do Senhor nos convida a manter o coração vigilante e acolher a Sua misericórdia hoje.",
@@ -621,12 +761,15 @@ ESTRUTURA OBRIGATÓRIA DA LEGENDA:
 
 Retorne EXCLUSIVAMENTE um JSON estrito:
 {{
-  "hook_title": "Gancho magnético de 4 a 8 palavras para os PRIMEIROS 3 SEGUNDOS do vídeo destacando perseverança e resposta à dor (ex: 'Não desista hoje: o {novena_day}º dia é onde a vitória começa', 'Entregue sua causa aflita neste {novena_day}º dia', 'Deus viu as suas lágrimas: reze o {novena_day}º dia'). NUNCA use rótulos como 'NOVENA: {novena_day}º DIA'.",
+  "hook_title": "Gancho magnético de 4 a 7 palavras (MÁXIMO 38 caracteres, sem TUDO MAIÚSCULO). DEVE conter '{novena_day}º dia' e o nome de {saint_name} com promessa de perseverança (ex: '{novena_day}º dia de {saint_name}: não desista'). NUNCA use 'NOVENA: {novena_day}º DIA' nem mencione duração.",
   "card_text": "Oração do {novena_day}º Dia\\n\\n{prayer_text}\\n\\n— Festa em {feast_date}",
   "caption": "Legenda completa formatada conforme estrutura acima.",
   "hashtags": ["novena", "{clean_saint_tag}", "fe", "oracao", "santododia", "catolicismo", "milagres", "reelsbrasil"],
   "visual_prompt": "Cinematic sacred altar with nine burning candles, reverent golden divine rays illuminating sacred statue or image of {saint_name}, peaceful church atmosphere, 8k resolution"
 }}"""
+
+    saint_n_short = saint_name.strip()[:16].strip()
+    novena_default_hook = f"{novena_day}º dia: graça de {saint_n_short}"[:40]
 
     try:
         _configure_genai()
@@ -639,8 +782,7 @@ Retorne EXCLUSIVAMENTE um JSON estrito:
         data = json.loads(res.text.strip())
         if data.get("caption") and data.get("card_text"):
             tags = [t.lstrip("#").strip() for t in data.get("hashtags", []) if isinstance(t, str) and t.strip()]
-            raw_h = data.get("hook_title", "").strip(' "\'“”«»')
-            final_h = raw_h if (raw_h and len(raw_h) <= 70 and not raw_h.lower().startswith("novena:")) else f"NÃO DESISTA HOJE: O {novena_day}º DIA É ONDE A GRAÇA COMEÇA"
+            final_h = _sanitize_hook_title(data.get("hook_title", ""), novena_default_hook)
             return {
                 "hook_title": final_h,
                 "formatted_text": data["card_text"].strip(),
@@ -673,8 +815,7 @@ Retorne EXCLUSIVAMENTE um JSON estrito:
                 data = json.loads(res_groq.json()["choices"][0]["message"]["content"])
                 if data.get("card_text") and data.get("caption"):
                     tags = [t.lstrip("#").strip() for t in data.get("hashtags", []) if isinstance(t, str) and t.strip()]
-                    raw_h = data.get("hook_title", "").strip(' "\'“”«»')
-                    final_h = raw_h if (raw_h and len(raw_h) <= 70 and not raw_h.lower().startswith("novena:")) else f"NÃO DESISTA HOJE: O {novena_day}º DIA É ONDE A GRAÇA COMEÇA"
+                    final_h = _sanitize_hook_title(data.get("hook_title", ""), novena_default_hook)
                     return {
                         "hook_title": final_h,
                         "formatted_text": data["card_text"].strip(),
@@ -697,7 +838,7 @@ Retorne EXCLUSIVAMENTE um JSON estrito:
         f"#novena #{clean_saint_tag} #fe #oracao #santododia #catolicismo #milagres #reelsbrasil"
     )
     return {
-        "hook_title": f"NÃO DESISTA HOJE: O {novena_day}º DIA É ONDE A GRAÇA COMEÇA",
+        "hook_title": novena_default_hook,
         "formatted_text": fallback_card,
         "caption": fallback_caption,
         "hashtags": ["novena", clean_saint_tag, "fe", "oracao", "santododia", "catolicismo"],
@@ -712,7 +853,12 @@ def format_prayer_post(reference: str, text: str) -> dict:
     clean_title = reference.split("(")[0].strip()
     is_psalm = "salmo" in reference.lower()
 
-    hook_default = "30 SEGUNDOS PARA BLINDAR A SUA CASA HOJE" if is_psalm else "COLOQUE A MÃO NO CORAÇÃO E RECEBA ESTA ORAÇÃO"
+    short_prayer_label = _extract_short_prayer_label(clean_title, is_psalm)
+    hook_default = (
+        f"{short_prayer_label}: paz para blindar seu lar"[:40]
+        if is_psalm
+        else f"{short_prayer_label[:15].strip()}: paz contra a angústia"
+    )
     icon = "📜" if is_psalm else "🙏"
 
     clean_text = text.strip()
@@ -723,10 +869,12 @@ Formate uma publicação devocional impactante:
 Título/Referência: {clean_title}
 Texto da Oração/Salmo: {clean_text[:2000]}
 
+{_variety_rule_block()}
+
 Gere um objeto JSON estrito com:
 {{
-  "hook_title": "Gancho magnético de 4 a 8 palavras para os PRIMEIROS 3 SEGUNDOS do vídeo. Use proteção do lar ou alívio imediato (ex para Salmo: '30 segundos para blindar sua casa contra todo mal', 'Coloque a mão no coração e ouça este Salmo', 'Se o seu coração está aflito, ouça agora'; ex para Oração: 'Oração poderosa: nenhum mal entrará na sua casa', 'Reze isso agora e sinta a paz entrar no seu lar', 'Blinde sua família antes de dormir com esta oração'). NUNCA use rótulos como 'SALMO DE PROTEÇÃO' ou 'ORAÇÃO PARA SEU LAR'.",
-  "caption": "Legenda completa com: 1) Título honroso ({icon} {clean_title}); 2) Introdução convidando para momento de paz e proteção no lar; 3) Texto da oração/salmo em destaque; 4) Bênção final e chamada fraterna para compartilhar no WhatsApp da família e comentar Amém; 5) Bloco de hashtags.",
+  "hook_title": "Gancho magnético de 4 a 7 palavras (MÁXIMO 38 caracteres, sem TUDO MAIÚSCULO). DEVE citar '{short_prayer_label}' + proteção do lar ou alívio imediato (ex: '{short_prayer_label}: paz contra a angústia', '{short_prayer_label}: blinde sua casa hoje'). NUNCA mencione tempo/duração, nunca use 'Leia antes de dormir', 'SALMO DE PROTEÇÃO' ou 'ORAÇÃO PARA SEU LAR'.",
+  "caption": "Legenda completa com: 1) Título honroso ({icon} {clean_title}); 2) Introdução convidando para momento de paz e proteção no lar; 3) Texto da oração/salmo em destaque; 4) Bênção final e chamada para comentar o nome de quem da família quer proteger hoje, deixar Amém e seguir o perfil; 5) Bloco de hashtags.",
   "hashtags": ["oracao", "fe", "salmo", "protecaodivina", "deus", "paznolar", "catolicismo", "reelsbrasil"],
   "visual_prompt": "Descrição cinematográfica em inglês de cena bíblica ou espiritual inspirada nas metáforas específicas deste Salmo/Oração (ex: escudo de luz divina dourada protegendo o lar, anjo da guarda com asas radiantes, montanhas e refúgio na tempestade, pastagem verde serena junto a águas calmas, noite estrelada pacífica com lamparina a óleo, etc.). NUNCA use bíblia genérica sobre mesa. Sem texto, 8k."
 }}"""
@@ -742,8 +890,10 @@ Gere um objeto JSON estrito com:
         data = json.loads(res.text.strip())
         if data.get("caption"):
             tags = [t.lstrip("#").strip() for t in data.get("hashtags", []) if isinstance(t, str) and t.strip()]
-            raw_h = data.get("hook_title", "").strip(' "\'“”«»')
-            final_h = raw_h if (raw_h and len(raw_h) <= 70 and not any(k in raw_h.lower() for k in ("salmo de proteção", "oração poderosa"))) else hook_default
+            raw_h = data.get("hook_title", "")
+            final_h = _sanitize_hook_title(raw_h, hook_default)
+            if any(k in final_h.lower() for k in ("salmo de proteção", "oração poderosa")):
+                final_h = hook_default
             return {
                 "hook_title": final_h,
                 "formatted_text": card_text,
@@ -776,8 +926,10 @@ Gere um objeto JSON estrito com:
                 data = json.loads(res_groq.json()["choices"][0]["message"]["content"])
                 if data.get("caption"):
                     tags = [t.lstrip("#").strip() for t in data.get("hashtags", []) if isinstance(t, str) and t.strip()]
-                    raw_h = data.get("hook_title", "").strip(' "\'“”«»')
-                    final_h = raw_h if (raw_h and len(raw_h) <= 70 and not any(k in raw_h.lower() for k in ("salmo de proteção", "oração poderosa"))) else hook_default
+                    raw_h = data.get("hook_title", "")
+                    final_h = _sanitize_hook_title(raw_h, hook_default)
+                    if any(k in final_h.lower() for k in ("salmo de proteção", "oração poderosa")):
+                        final_h = hook_default
                     return {
                         "hook_title": final_h,
                         "formatted_text": card_text,
@@ -792,7 +944,7 @@ Gere um objeto JSON estrito com:
         f"{icon} {clean_title}\n\n"
         f"Faça uma pausa e receba esta palavra de proteção e refúgio para o seu coração e para a sua casa.\n\n"
         f"\"{clean_text}\"\n\n"
-        f"Que a paz do Senhor guarde a sua mente e a sua família hoje e sempre. Deixe seu \"Amém\" nos comentários e envie este vídeo para alguém que precisa de forças hoje! 🙏🕊️\n\n"
+        f"Que a paz do Senhor guarde a sua mente e a sua família hoje e sempre. Escreva nos comentários o nome de quem da sua família você coloca sob esta proteção hoje, deixe seu \"Amém\" e siga para a oração da noite! 🙏🕊️\n\n"
         f"#oracao #salmododia #protecaodivina #fe #deus #paz #catolicismo #reelsbrasil"
     )
     v_prompt_fallback = "Majestic biblical landscape of divine shelter and refuge at dawn, golden heavenly sunbeams, sacred peace"
@@ -856,3 +1008,188 @@ def append_ai_disclosure(caption: str, enabled: bool | None = None) -> str:
     if any(marker in low for marker in ("auxílio de ia", "gerado por ia", "gerado com ia", "#ia")):
         return base
     return f"{base}\n\n🤖 Conteúdo gerado com auxílio de IA. #IA"
+
+
+def format_gospel_devotional_post(reference: str, text: str, slot: str = "morning") -> dict:
+    """Formata publicação para o canal Evangélico / Gospel (Café com Deus / Pílula de Fé / Salmo da Noite).
+    Garante fidelidade 100% à Escritura e tom pastoral evangélico de esperança e fé em Jesus.
+    """
+    slot_clean = (slot or "morning").lower().strip()
+    if slot_clean == "morning":
+        slot_label = "Café com Deus | Palavra Matinal"
+        slot_focus = "força, coragem para o novo dia, vitória e direção do Espírito Santo"
+        default_hook = f"{reference.strip()}: bênção para seu dia"[:38]
+    elif slot_clean == "evening":
+        slot_label = "Oração da Noite & Salmo de Paz"
+        slot_focus = "descanso, paz profunda, entrega dos fardos a Deus e alívio da mente"
+        default_hook = f"{reference.strip()}: paz para sua noite"[:38]
+    else:
+        slot_label = "Pílula de Fé & Cura"
+        slot_focus = "cura da ansiedade, perseverança, providência divina e fortalecimento do lar"
+        default_hook = f"{reference.strip()}: Deus age na sua causa"[:38]
+
+    prompt = f"""Você é um pastor e comunicador cristão evangélico especialista em retenção para redes sociais (Instagram Reels, TikTok e Shorts).
+Formate a seguinte passagem bíblica para o público ({slot_label}) aplicando rigorosamente a técnica de retenção em 3 atos:
+Ato 1 (0-4s): Gancho magnético + quebra de padrão tocando em uma dor humana real.
+Ato 2 (4-16s): Versículo Sagrado com aplicação direta de fé e esperança em Cristo.
+Ato 3 (16-25s): Micro-oração pessoal + Chamada de Fé para comentar 'Amém' e SALVAR o vídeo.
+
+Referência Bíblica: {reference}
+Texto Sagrado da Bíblia:
+{text}
+
+Foco temático do horário: {slot_focus}
+
+REGRA CRÍTICA INEGOCIÁVEL:
+NUNCA altere ou parafraseie o texto bíblico fornecido.
+
+{_variety_rule_block()}
+
+Gere um objeto JSON estrito com exatamente as seguintes chaves:
+{{
+  "hook_title": "Gancho magnético de 4 a 7 palavras (MÁXIMO 38 caracteres, sem TUDO MAIÚSCULO). DEVE citar a referência '{reference}' e o benefício concreto de hoje (ex: '{reference}: Deus acalma seu coração', 'Antes de sair: {reference}'). NUNCA use 'Versículo do Dia', 'Deus tem um recado', nem cite duração.",
+  "devotional_message": "Breve reflexão pastoral (1 parágrafo de 150 a 250 caracteres) aplicando a promessa de Jesus na vida prática hoje.",
+  "prayer": "Oração de entrega sincera e curta (2 a 3 frases, máximo 180 caracteres) em primeira pessoa para a pessoa orar junto no vídeo.",
+  "caption": "Legenda completa com: 1) Título '📖 {slot_label} — {reference}'; 2) Texto sagrado completo; 3) Reflexão pastoral; 4) Oração; 5) Chamada de Fé ('Se você recebe esta bênção, comente Amém e salve este vídeo para lembrar quando precisar! Siga nosso perfil para a Palavra diária. 🙏'); 6) Bloco de hashtags evangélicas.",
+  "hashtags": ["jesus", "palavradedeus", "versiculododia", "fe", "deusnocomando", "cafecomdeus", "promessas", "oracaododia", "cristao", "esperanca"],
+  "visual_prompt": "Cinematic 9:16 vertical background (nature, sunbeams through misty forest, serene mountain lake, starry night sky, dramatic light, peaceful atmosphere, no people, no text)."
+}}"""
+
+    try:
+        _configure_genai()
+        model = genai.GenerativeModel(GEMINI_MODEL)
+        res = model.generate_content(
+            prompt,
+            generation_config={"temperature": 0.6, "response_mime_type": "application/json"},
+            request_options={"timeout": 20.0}
+        )
+        raw = res.text.strip()
+        raw = re.sub(r"^```(?:json)?\s*", "", raw)
+        raw = re.sub(r"\s*```$", "", raw)
+        data = json.loads(raw)
+        if data.get("caption") and data.get("hook_title"):
+            hashtags = [t.lstrip("#").strip() for t in data.get("hashtags", []) if isinstance(t, str) and t.strip()]
+            final_hook = _sanitize_hook_title(data["hook_title"], default_hook)
+            return {
+                "hook_title": final_hook,
+                "formatted_text": f"{text.strip()}\n\n— {reference.strip()}",
+                "devotional_message": data.get("devotional_message", "").strip(),
+                "prayer": data.get("prayer", "").strip(),
+                "caption": data["caption"].strip(),
+                "hashtags": hashtags,
+                "visual_prompt": data.get("visual_prompt", "Serene peaceful mountain sunrise, golden sun rays, cinematic 8k, dramatic sky"),
+            }
+    except Exception as exc:
+        log.warning(f"Gemini falhou para devocional gospel ({exc}). Usando fallback...")
+
+    # Fallback estruturado
+    tags = ["jesus", "palavradedeus", "versiculododia", "fe", "deusnocomando", "cafecomdeus", "promessas", "oracaododia", "cristao"]
+    caption = (
+        f"📖 {slot_label} — {reference}\n\n"
+        f"\"{text.strip()}\"\n\n"
+        f"Que esta palavra renove suas forças e encha seu coração de paz.\n\n"
+        f"Se você recebe, digite 'Amém' e salve este vídeo para ouvir quando precisar de paz! Siga para a Palavra diária. 🙏✨\n\n"
+        + " ".join(f"#{t}" for t in tags)
+    )
+    return {
+        "hook_title": default_hook,
+        "formatted_text": f"{text.strip()}\n\n— {reference.strip()}",
+        "devotional_message": "Que a paz de Deus que excede todo o entendimento guarde o seu coração hoje.",
+        "prayer": "Senhor Jesus, entrego em Tuas mãos o meu caminho. Guia meus passos e fortalece a minha fé. Amém.",
+        "caption": caption,
+        "hashtags": tags,
+        "visual_prompt": "Serene mountain landscape at sunrise, golden heavenly light, calm misty valley, 8k resolution, cinematic 9:16 vertical view",
+    }
+
+
+def format_classic_devotional_post(item: dict, slot: str = "midday") -> dict:
+    """Formata publicação para clássicos em Domínio Público (Castelo Forte / Lutero, Spurgeon, Kempis, Bunyan).
+    Aplica a técnica de retenção em 3 atos:
+    Ato 1 (0-4s): Gancho de curiosidade histórica + dor real presente.
+    Ato 2 (4-16s): Versículo Sagrado e o princípio espiritual inabalável do clássico.
+    Ato 3 (16-25s): Micro-oração e CTA duplo (comentar Amém + salvar vídeo).
+    """
+    author = item.get("author", "Clássicos da Fé")
+    work = item.get("work", "Devocional Cristão")
+    bible_ref = item.get("bible_ref", "Palavra de Deus")
+    quote = item.get("quote", "")
+    insight = item.get("classic_insight", "")
+    hook_seed = item.get("hook_seed", f"{author}: lição de fé inabalável")
+    default_hook = _sanitize_hook_title(hook_seed, f"{author}: vença o medo")
+
+    slot_label = "Castelo Forte | Alimento Diário" if "lutero" in author.lower() or "castelo" in work.lower() else f"Clássicos da Fé | {author}"
+
+    prompt = f"""Você é um comunicador cristão especialista em vídeos virais e retenção de alta conversão (Instagram Reels, TikTok e YouTube Shorts).
+Crie um roteiro poderoso em 3 ATOS a partir desta obra clássica cristã (em domínio público):
+
+Autor: {author}
+Obra: {work}
+Versículo Bíblico Base: {bible_ref}
+Texto Bíblico: "{quote}"
+Lição Histórica: "{insight}"
+
+ESTRUTURA DE RETENÇÃO EM 3 ATOS (Duração alvo 22-28 segundos):
+1. ATO 1 (0 a 4s): Gancho magnético de curiosidade histórica e conexão com uma dor real do público (ex: "Em 1529, cercado por crises, Lutero descobriu o segredo do Salmo 46...", "Spurgeon escreveu isto quando tudo parecia perdido...").
+2. ATO 2 (4 a 16s): A verdade do Versículo Bíblico Sagrado e como ela dissipa a ansiedade e fortalece a fé hoje.
+3. ATO 3 (16 a 25s): Micro-oração de entrega sincera + Chamada para comentar 'Amém' e SALVAR o vídeo.
+
+REGRA CRÍTICA INEGOCIÁVEL:
+NUNCA altere o versículo bíblico "{quote}".
+
+Gere um JSON estrito com exatamente as seguintes chaves:
+{{
+  "hook_title": "Gancho magnético de 4 a 7 palavras (MÁXIMO 38 caracteres). Sugestão base: '{default_hook}'. NUNCA use caixa alta total nem 'Versículo do Dia'.",
+  "devotional_message": "Reflexão pastoral profunda de 150 a 240 caracteres aplicando a verdade do clássico e da Escritura para a vida de quem está assistindo.",
+  "prayer": "Micro-oração de entrega em primeira pessoa (máximo 170 caracteres), calorosa e objetiva.",
+  "caption": "Legenda completa formatada: 1) Título '🛡️ {slot_label} — {bible_ref}'; 2) Texto sagrado com referência; 3) O ensinamento de {author} ({work}); 4) Reflexão prática; 5) Micro-oração; 6) CTA de engajamento ('Se esta verdade fortaleceu sua fé, comente Amém e salve para meditar sempre que precisar! Siga nosso perfil. 🙏✨'); 7) Hashtags.",
+  "hashtags": ["casteloforte", "jesus", "palavradedeus", "fe", "oracao", "spurgeon", "devocional", "esperanca", "cristao", "biblia"],
+  "visual_prompt": "Cinematic medieval stone sanctuary, ancient open Holy Bible with glowing divine warm light rays, dramatic atmosphere, mountain fortress at sunrise, misty valley, 8k realistic lighting, 9:16 vertical view, no text, no modern objects."
+}}"""
+
+    try:
+        _configure_genai()
+        model = genai.GenerativeModel(GEMINI_MODEL)
+        res = model.generate_content(
+            prompt,
+            generation_config={"temperature": 0.5, "response_mime_type": "application/json"},
+            request_options={"timeout": 20.0}
+        )
+        raw = res.text.strip()
+        raw = re.sub(r"^```(?:json)?\s*", "", raw)
+        raw = re.sub(r"\s*```$", "", raw)
+        data = json.loads(raw)
+        if data.get("caption") and data.get("hook_title"):
+            hashtags = [t.lstrip("#").strip() for t in data.get("hashtags", []) if isinstance(t, str) and t.strip()]
+            final_hook = _sanitize_hook_title(data["hook_title"], default_hook)
+            formatted_text = f"{quote.strip()}\n\n— {bible_ref} ({author})"
+            return {
+                "hook_title": final_hook,
+                "formatted_text": formatted_text,
+                "devotional_message": data.get("devotional_message", "").strip(),
+                "prayer": data.get("prayer", "").strip(),
+                "caption": data["caption"].strip(),
+                "hashtags": hashtags,
+                "visual_prompt": data.get("visual_prompt", "Ancient stone fortress on mountain hill, sunrise glowing golden light, dramatic sky, cinematic 9:16 vertical view"),
+            }
+    except Exception as exc:
+        log.warning(f"Gemini falhou para clássico devocional ({exc}). Usando fallback...")
+
+    # Fallback estruturado de alta qualidade
+    tags = ["casteloforte", "jesus", "palavradedeus", "fe", "oracao", "devocional", "cristao", "esperanca"]
+    caption = (
+        f"🛡️ {slot_label} — {bible_ref}\n\n"
+        f"\"{quote.strip()}\"\n\n"
+        f"Reflexão de {author} ({work}):\n{insight}\n\n"
+        f"Oração:\nSenhor Deus, Tu és o meu refúgio e minha fortaleza inabalável. Em Ti coloco minha confiança e descanso em paz. Amém.\n\n"
+        f"Se esta verdade fortaleceu sua fé hoje, digite 'Amém' e salve este vídeo para lembrar nas horas de aflição! Siga para a Palavra diária. 🙏✨\n\n"
+        + " ".join(f"#{t}" for t in tags)
+    )
+    return {
+        "hook_title": default_hook,
+        "formatted_text": f"{quote.strip()}\n\n— {bible_ref} ({author})",
+        "devotional_message": insight or "Deus é o nosso refúgio seguro. Quem Nele confia jamais será abalado.",
+        "prayer": "Senhor Deus, Tu és o meu refúgio e fortaleza. Em Ti entrego todas as minhas batalhas. Amém.",
+        "caption": caption,
+        "hashtags": tags,
+        "visual_prompt": "Majestic mountain sunrise with ancient stone refuge, warm divine sun rays beaming through mist, cinematic 9:16 vertical view",
+    }

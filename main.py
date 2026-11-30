@@ -13,6 +13,7 @@ Modos de uso:
     python main.py --daemon                # Executa em loop agendado
 """
 import argparse
+import hashlib
 import os
 import random
 import re
@@ -21,12 +22,23 @@ import time
 from datetime import date, datetime, timedelta, time as dtime
 from pathlib import Path
 
-from config.settings import DB_PATH, POSTS_PER_RUN, DEFAULT_PUBLISHER, OUTPUT_IMAGES, OUTPUT_VIDEOS
+from config.settings import DB_PATH, POSTS_PER_RUN, DEFAULT_PUBLISHER, OUTPUT_IMAGES, OUTPUT_VIDEOS, STORY_STYLE
 from config.posting_schedule import (
-    MORNING, MORNING_PART2, MIDDAY, EVENING, ANALYTICS, DAILY_JOBS,
+    LIVE_SYNC_MORNING, MORNING, MORNING_PART2, LIVE_SYNC_MIDDAY, MIDDAY, MERCY_HOUR, NOVENA_TIME, EVENING, ANALYTICS, STORY_TIME,
+    GOSPEL_MORNING, GOSPEL_MIDDAY, GOSPEL_EVENING, GOSPEL_DAILY_JOBS,
+    DAILY_JOBS, is_mercy_hour_day, resolve_weekly_story_mode,
 )
+from config.channels import NICHE_CATHOLIC, NICHE_GOSPEL, get_channel_profile
 from src.collector.bible_api import collect_verses
-from src.collector.local_quotes import collect_quotes, collect_classic_prayers
+from src.collector.local_quotes import (
+    collect_quotes,
+    collect_classic_prayers,
+    collect_ai_evening_prayer,
+    collect_saint_wisdom_or_motivation,
+    collect_devotional_evening_prayer,
+    collect_mercy_hour_prayer,
+    collect_gospel_devotional,
+)
 from src.collector.liturgy import collect_gospel_of_day, collect_psalm_of_day
 from src.collector.saints import collect_saint_of_day, get_saint_for_date, get_saint_image, check_active_novena, collect_novena_of_day
 from src.media_gen.image_builder import generate_post_image
@@ -38,7 +50,9 @@ from src.processor.ai_formatter import (
     format_gospel_post,
     format_community_prayer_post,
     format_novena_post,
-    format_prayer_post
+    format_prayer_post,
+    format_gospel_devotional_post,
+    format_classic_devotional_post,
 )
 from src.processor.db_manager import DBManager
 from src.publisher.postproxy import PostproxyPublisher, publish_via_postproxy
@@ -242,7 +256,13 @@ def step_process(db: DBManager, limit: int = 5, publisher: str = DEFAULT_PUBLISH
 
     return created_post_ids
 
-def step_media(db: DBManager, limit: int = 5, make_video: bool = True, post_id: int | None = None) -> list[int]:
+def step_media(
+    db: DBManager,
+    limit: int = 5,
+    make_video: bool = True,
+    post_id: int | None = None,
+    narrator_style: str | None = None,
+) -> list[int]:
     log.info(f"=== [3/4] Geração de Mídia Dinâmica (Vídeo Multi-Cena & Carrossel, Limite: {limit}, Post ID: {post_id or 'pendentes'}) ===")
     if post_id:
         cur_single = db.conn.execute("SELECT * FROM posts WHERE id = ?", (post_id,))
@@ -255,10 +275,14 @@ def step_media(db: DBManager, limit: int = 5, make_video: bool = True, post_id: 
         log.info("Nenhum post pendente de mídia.")
         return []
 
+    from src.media_gen.avatar_builder import resolve_narrator_style
+
     rendered_post_ids: list[int] = []
     for post in pending_posts:
         if post["image_path"] and not make_video and not post_id:
             continue
+
+        niche_val = (post.get("channel_niche") or "catholic").lower().strip()
 
         # Busca dados do verso original para referência
         cur = db.conn.execute("SELECT reference, source FROM verses WHERE id = ?", (post["verse_id"],))
@@ -266,6 +290,11 @@ def step_media(db: DBManager, limit: int = 5, make_video: bool = True, post_id: 
         ref = v_row["reference"] if v_row else "Reflexão"
         source = v_row["source"] if v_row else ""
         content_type = source or "verse"
+        eff_style = resolve_narrator_style(narrator_style, post_id=post["id"], reference=ref)
+        log.info(f"🎭 Estilo de narrador para Post #{post['id']} ({niche_val.upper()}): {eff_style}")
+        raw_scenes_for_video: list[Path] = []
+        hud_badge_for_video: str = ""
+        hud_hook_for_video: str = post.get("hook_title") or ""
 
         if source == "saint" or (source not in ("novena", "prayer", "psalm") and any(k in ref.lower() for k in ("santo", "santa", "são", "sao", "senhora"))):
             content_type = "saint"
@@ -278,6 +307,7 @@ def step_media(db: DBManager, limit: int = 5, make_video: bool = True, post_id: 
 
             clean_saint_name = ref.split("(")[0].strip()
             saint_meta = get_saint_for_date(target_date) or {}
+            hook_title = post.get("hook_title") or ""
             title_hook = saint_meta.get("quote", "") or post["formatted_text"].split("\n\n—")[0]
             story_text = saint_meta.get("history", "") or post["formatted_text"]
             prayer_text = saint_meta.get("prayer", "")
@@ -287,7 +317,10 @@ def step_media(db: DBManager, limit: int = 5, make_video: bool = True, post_id: 
                 saint_name=clean_saint_name,
                 title_hook=title_hook,
                 story_text=story_text,
-                prayer_text=prayer_text
+                prayer_text=prayer_text,
+                hook_title=hook_title,
+                narrator_style=eff_style,
+                channel_niche=niche_val,
             )
             scenes_dir = slides[0].parent / "scenes" if slides else None
             v_scenes = [scenes_dir / f"scene_{i+1:02d}.png" for i in range(len(slides))] if (scenes_dir and scenes_dir.is_dir()) else slides
@@ -302,17 +335,24 @@ def step_media(db: DBManager, limit: int = 5, make_video: bool = True, post_id: 
             )
             from src.collector.saints import get_saint_images
             from src.media_gen.image_builder import generate_saint_video_scenes
-            saint_imgs = get_saint_images(clean_saint_name)
+            saint_imgs = get_saint_images(clean_saint_name, narrator_style=eff_style)
             saint_vscenes = generate_saint_video_scenes(
                 post_id=post["id"],
                 saint_name=clean_saint_name,
-                title_hook=title_hook,
+                title_hook=hook_title or title_hook,
                 saint_images=saint_imgs,
-                reference=clean_saint_name
+                reference=clean_saint_name,
+                channel_niche=niche_val,
             )
             vid_target = saint_vscenes[0]
             slides_for_video = saint_vscenes
-            narration_text = build_saint_narration_text(clean_saint_name, title_hook, story_text, prayer_text)
+            raw_scenes_for_video = [Path(p) for p in saint_imgs if p and Path(p).is_file()]
+            hud_badge_for_video = "SANTO DO DIA"
+            hud_hook_for_video = hook_title or title_hook
+            narration_text = build_saint_narration_text(
+                clean_saint_name, title_hook, story_text, prayer_text,
+                hook_title=hook_title, narrator_style=eff_style,
+            )
         elif source == "gospel" or "evangelho" in ref.lower():
             content_type = "gospel"
             from src.media_gen.carousel_builder import generate_gospel_carousel
@@ -338,31 +378,40 @@ def step_media(db: DBManager, limit: int = 5, make_video: bool = True, post_id: 
                 full_text=post["formatted_text"],
                 homily_reflection=homily,
                 hook_title=hook_title,
-                visual_prompt=post.get("visual_prompt", "")
+                visual_prompt=post.get("visual_prompt", ""),
+                narrator_style=eff_style,
             )
             scenes_dir = slides[0].parent / "scenes" if slides else None
             v_scenes = [scenes_dir / f"scene_{i+1:02d}.png" for i in range(len(slides))] if (scenes_dir and scenes_dir.is_dir()) else slides
             img_path = (scenes_dir / "scene_01.png") if (scenes_dir and (scenes_dir / "scene_01.png").is_file()) else (slides[0] if slides else OUTPUT_IMAGES / f"post_{post['id']:04d}.png")
+            gospel_badge = "PALAVRA DO DIA" if niche_val == "gospel" else "EVANGELHO DO DIA"
             from src.media_gen.image_builder import generate_video_frame
             video_frame = generate_video_frame(
                 post_id=post["id"],
                 reference=ref,
-                badge_text="EVANGELHO DO DIA",
+                badge_text=gospel_badge,
                 hook_title=hook_title or homily,
-                bg_image_path=scenes_dir / "scene_01.png" if (scenes_dir and (scenes_dir / "scene_01.png").is_file()) else None
+                bg_image_path=scenes_dir / "scene_01.png" if (scenes_dir and (scenes_dir / "scene_01.png").is_file()) else None,
+                channel_niche=niche_val,
             )
             from src.media_gen.image_builder import generate_multi_scene_video_frames
             valid_bg_scenes = [p for p in v_scenes if p and Path(p).is_file()]
             multi_video_frames = generate_multi_scene_video_frames(
                 post_id=post["id"],
                 reference=ref,
-                badge_text="EVANGELHO DO DIA",
+                badge_text=gospel_badge,
                 hook_title=hook_title or homily,
                 bg_images=valid_bg_scenes or ([video_frame] if video_frame else []),
-                output_dir=(scenes_dir.parent / "video_scenes") if scenes_dir else None
+                output_dir=(scenes_dir.parent / "video_scenes") if scenes_dir else None,
+                channel_niche=niche_val,
             )
             vid_target = multi_video_frames[0] if multi_video_frames else video_frame
             slides_for_video = multi_video_frames or [video_frame]
+            post_c_dir = (slides[0].parent.parent if slides[0].parent.name == "scenes" else slides[0].parent) if slides else None
+            raw_dir = (post_c_dir / "raw_scenes") if post_c_dir else None
+            raw_scenes_for_video = sorted([p for p in raw_dir.iterdir() if p.is_file()]) if (raw_dir and raw_dir.is_dir()) else []
+            hud_badge_for_video = gospel_badge
+            hud_hook_for_video = hook_title or homily
             from src.media_gen.tts import split_gospel_text
             part_slice = None
             if part_total > 1:
@@ -378,6 +427,9 @@ def step_media(db: DBManager, limit: int = 5, make_video: bool = True, post_id: 
                 part=part_no if part_total > 1 else None,
                 total_parts=part_total if part_total > 1 else None,
                 part_text=part_slice,
+                hook_title=hook_title,
+                narrator_style=eff_style,
+                channel_niche=niche_val,
             )
         elif source == "novena" or "novena" in ref.lower():
             content_type = "novena"
@@ -391,7 +443,8 @@ def step_media(db: DBManager, limit: int = 5, make_video: bool = True, post_id: 
                 full_text=post["formatted_text"],
                 hook_title=hook_title,
                 visual_prompt=post.get("visual_prompt", ""),
-                source="novena"
+                source="novena",
+                narrator_style=eff_style,
             )
             scenes_dir = slides[0].parent / "scenes" if slides else None
             v_scenes = [scenes_dir / f"scene_{i+1:02d}.png" for i in range(len(slides))] if (scenes_dir and scenes_dir.is_dir()) else slides
@@ -402,7 +455,8 @@ def step_media(db: DBManager, limit: int = 5, make_video: bool = True, post_id: 
                 reference=ref,
                 badge_text="NOVENA",
                 hook_title=hook_title,
-                bg_image_path=scenes_dir / "scene_01.png" if (scenes_dir and (scenes_dir / "scene_01.png").is_file()) else None
+                bg_image_path=scenes_dir / "scene_01.png" if (scenes_dir and (scenes_dir / "scene_01.png").is_file()) else None,
+                channel_niche=niche_val,
             )
             from src.media_gen.image_builder import generate_multi_scene_video_frames
             valid_bg_scenes = [p for p in v_scenes if p and Path(p).is_file()]
@@ -412,10 +466,16 @@ def step_media(db: DBManager, limit: int = 5, make_video: bool = True, post_id: 
                 badge_text="NOVENA",
                 hook_title=hook_title,
                 bg_images=valid_bg_scenes or ([video_frame] if video_frame else []),
-                output_dir=(scenes_dir.parent / "video_scenes") if scenes_dir else None
+                output_dir=(scenes_dir.parent / "video_scenes") if scenes_dir else None,
+                channel_niche=niche_val,
             )
             vid_target = multi_video_frames[0] if multi_video_frames else video_frame
             slides_for_video = multi_video_frames or [video_frame]
+            post_c_dir = (slides[0].parent.parent if slides[0].parent.name == "scenes" else slides[0].parent) if slides else None
+            raw_dir = (post_c_dir / "raw_scenes") if post_c_dir else None
+            raw_scenes_for_video = sorted([p for p in raw_dir.iterdir() if p.is_file()]) if (raw_dir and raw_dir.is_dir()) else []
+            hud_badge_for_video = "NOVENA"
+            hud_hook_for_video = hook_title
             narration_text = build_novena_narration_text(
                 reference=ref,
                 text=post["formatted_text"],
@@ -433,46 +493,62 @@ def step_media(db: DBManager, limit: int = 5, make_video: bool = True, post_id: 
                 full_text=post["formatted_text"],
                 hook_title=hook_title,
                 visual_prompt=post.get("visual_prompt", ""),
-                source=source or "prayer"
+                source=source or "prayer",
+                narrator_style=eff_style,
             )
             scenes_dir = slides[0].parent / "scenes" if slides else None
             v_scenes = [scenes_dir / f"scene_{i+1:02d}.png" for i in range(len(slides))] if (scenes_dir and scenes_dir.is_dir()) else slides
             img_path = (scenes_dir / "scene_01.png") if (scenes_dir and (scenes_dir / "scene_01.png").is_file()) else (slides[0] if slides else OUTPUT_IMAGES / f"post_{post['id']:04d}.png")
+            prayer_badge = "ORAÇÃO & FÉ" if niche_val == "gospel" else "ORAÇÃO & SALMO"
             from src.media_gen.image_builder import generate_video_frame
             video_frame = generate_video_frame(
                 post_id=post["id"],
                 reference=ref,
-                badge_text="ORAÇÃO & SALMO",
+                badge_text=prayer_badge,
                 hook_title=hook_title,
-                bg_image_path=scenes_dir / "scene_01.png" if (scenes_dir and (scenes_dir / "scene_01.png").is_file()) else None
+                bg_image_path=scenes_dir / "scene_01.png" if (scenes_dir and (scenes_dir / "scene_01.png").is_file()) else None,
+                channel_niche=niche_val,
             )
             from src.media_gen.image_builder import generate_multi_scene_video_frames
             valid_bg_scenes = [p for p in v_scenes if p and Path(p).is_file()]
             multi_video_frames = generate_multi_scene_video_frames(
                 post_id=post["id"],
                 reference=ref,
-                badge_text="ORAÇÃO & SALMO",
+                badge_text=prayer_badge,
                 hook_title=hook_title,
                 bg_images=valid_bg_scenes or ([video_frame] if video_frame else []),
-                output_dir=(scenes_dir.parent / "video_scenes") if scenes_dir else None
+                output_dir=(scenes_dir.parent / "video_scenes") if scenes_dir else None,
+                channel_niche=niche_val,
             )
             vid_target = multi_video_frames[0] if multi_video_frames else video_frame
             slides_for_video = multi_video_frames or [video_frame]
+            post_c_dir = (slides[0].parent.parent if slides[0].parent.name == "scenes" else slides[0].parent) if slides else None
+            raw_dir = (post_c_dir / "raw_scenes") if post_c_dir else None
+            raw_scenes_for_video = sorted([p for p in raw_dir.iterdir() if p.is_file()]) if (raw_dir and raw_dir.is_dir()) else []
+            hud_badge_for_video = prayer_badge
+            hud_hook_for_video = hook_title
             narration_text = build_prayer_narration_text(
                 reference=ref,
                 text=post["formatted_text"],
                 hook_title=hook_title,
-                concise=True
+                concise=True,
+                narrator_style=eff_style,
             )
         else:
             from src.collector.backgrounds import get_thematic_background
-            bg_img = get_thematic_background(post.get("visual_prompt", ""), reference=ref)
+            bg_img = get_thematic_background(
+                post.get("visual_prompt", ""),
+                reference=ref,
+                narrator_style=eff_style,
+                channel_niche=niche_val,
+            )
             img_path = generate_post_image(
                 post_id=post["id"],
                 text=post["formatted_text"],
                 reference=ref,
                 badge_text="ORAÇÃO DA COMUNIDADE" if source == "community" else None,
-                bg_image_path=bg_img
+                bg_image_path=bg_img,
+                channel_niche=niche_val,
             )
             hook_title = post.get("hook_title") or ""
             from src.media_gen.image_builder import generate_verse_scenes
@@ -481,41 +557,67 @@ def step_media(db: DBManager, limit: int = 5, make_video: bool = True, post_id: 
                 ref,
                 post["formatted_text"],
                 post.get("visual_prompt", ""),
-                hook_title=hook_title
+                hook_title=hook_title,
+                channel_niche=niche_val,
+            )
+            verse_badge = "CASTELO FORTE" if "castelo forte" in ref.lower() else (
+                "CLÁSSICO DA FÉ" if source == "classic" else (
+                    "ORAÇÃO DA COMUNIDADE" if source == "community" else (
+                        "MENSAGEM DE FÉ" if niche_val == "gospel" else "VERSÍCULO DO DIA"
+                    )
+                )
             )
             from src.media_gen.image_builder import generate_video_frame
             video_frame = generate_video_frame(
                 post_id=post["id"],
                 reference=ref,
-                badge_text="ORAÇÃO DA COMUNIDADE" if source == "community" else "VERSÍCULO DO DIA",
+                badge_text=verse_badge,
                 hook_title=hook_title,
-                bg_image_path=bg_img
+                bg_image_path=bg_img,
+                channel_niche=niche_val,
             )
             from src.media_gen.image_builder import generate_multi_scene_video_frames
             valid_verse_scenes = [p for p in (verse_scenes or []) if p and Path(p).is_file()]
             multi_video_frames = generate_multi_scene_video_frames(
                 post_id=post["id"],
                 reference=ref,
-                badge_text="ORAÇÃO DA COMUNIDADE" if source == "community" else "VERSÍCULO DO DIA",
+                badge_text=verse_badge,
                 hook_title=hook_title,
-                bg_images=valid_verse_scenes or ([video_frame] if video_frame else [])
+                bg_images=valid_verse_scenes or ([video_frame] if video_frame else []),
+                channel_niche=niche_val,
             )
             vid_target = multi_video_frames[0] if multi_video_frames else video_frame
             slides_for_video = multi_video_frames or [video_frame]
+            raw_scenes_for_video = [Path(bg_img)] if (bg_img and Path(bg_img).is_file()) else []
+            hud_badge_for_video = verse_badge
+            hud_hook_for_video = hook_title
             from src.media_gen.tts import build_verse_narration_text
             narration_text = build_verse_narration_text(
                 post["formatted_text"],
                 reference=ref,
-                hook_title=hook_title
+                hook_title=hook_title,
+                narrator_style=eff_style,
+                channel_niche=niche_val,
             )
 
         vid_path_str = ""
         if make_video:
-            vid_path = generate_video_from_image(vid_target, slides=slides_for_video, narration_text=narration_text, content_type=content_type)
+            vid_path = generate_video_from_image(
+                vid_target,
+                slides=slides_for_video,
+                narration_text=narration_text,
+                content_type=content_type,
+                narrator_style=eff_style,
+                reference=ref,
+                raw_scenes=raw_scenes_for_video,
+                hud_badge=hud_badge_for_video,
+                hud_hook=hud_hook_for_video,
+                channel_niche=niche_val,
+            )
             if vid_path:
                 vid_path_str = str(vid_path)
 
-        db.update_post_media(post["id"], str(img_path), vid_path_str)
+        db.update_post_media(post["id"], str(img_path), vid_path_str, narrator_style=eff_style)
         rendered_post_ids.append(post["id"])
 
     return rendered_post_ids
@@ -637,7 +739,8 @@ def run_saint_pipeline(
     target_date: date | None = None,
     publisher: str = DEFAULT_PUBLISHER,
     make_video: bool = True,
-    dispatch: bool = False
+    dispatch: bool = False,
+    narrator_style: str | None = None,
 ) -> None:
     """Executa o pipeline completo para geração do Santo do Dia em 1 comando."""
     log.info("=== [PIPELINE ESPECIAL] Santo do Dia ===")
@@ -706,13 +809,19 @@ def run_saint_pipeline(
             is_eve=is_eve
         )
 
+        saint_hook = ai_data.get("hook_title", "")
         post_id = db.insert_post(
             verse_id=verse_id,
             formatted_text=ai_data["formatted_text"],
             hashtags=ai_data["hashtags"],
             visual_prompt=ai_data["visual_prompt"],
-            caption=ai_data.get("caption", "")
+            caption=ai_data.get("caption", ""),
+            hook_title=saint_hook,
         )
+
+        from src.media_gen.avatar_builder import resolve_narrator_style
+        eff_style = resolve_narrator_style(narrator_style, post_id=post_id, reference=ref_label)
+        log.info(f"🎭 Estilo de narrador para Post #{post_id}: {eff_style}")
 
         log.info(f"Gerando carrossel narrativo de 5 lâminas e cenas dinâmicas para {saint['name']}...")
         from src.media_gen.carousel_builder import generate_saint_carousel, build_saint_narration_text
@@ -721,7 +830,9 @@ def run_saint_pipeline(
             saint_name=saint["name"],
             title_hook=saint.get("quote", ""),
             story_text=saint.get("history", ""),
-            prayer_text=saint.get("prayer", "")
+            prayer_text=saint.get("prayer", ""),
+            hook_title=saint_hook,
+            narrator_style=eff_style,
         )
         scenes_dir = slides[0].parent / "scenes" if slides else None
         v_scenes = [scenes_dir / f"scene_{i+1:02d}.png" for i in range(len(slides))] if (scenes_dir and scenes_dir.is_dir()) else slides
@@ -739,11 +850,11 @@ def run_saint_pipeline(
         # Santo do Dia gera vídeo sequencial com múltiplas pinturas sacras alternadas
         from src.collector.saints import get_saint_images
         from src.media_gen.image_builder import generate_saint_video_scenes
-        saint_imgs = get_saint_images(saint["name"])
+        saint_imgs = get_saint_images(saint["name"], narrator_style=eff_style)
         saint_vscenes = generate_saint_video_scenes(
             post_id=post_id,
             saint_name=saint["name"],
-            title_hook=saint.get("quote", ""),
+            title_hook=saint_hook or saint.get("quote", ""),
             saint_images=saint_imgs,
             reference=ref_label
         )
@@ -751,17 +862,28 @@ def run_saint_pipeline(
             saint_name=saint["name"],
             title_hook=saint.get("quote", ""),
             story_text=saint.get("history", ""),
-            prayer_text=saint.get("prayer", "")
+            prayer_text=saint.get("prayer", ""),
+            hook_title=saint_hook,
+            narrator_style=eff_style,
         )
         if make_video:
             try:
-                vid_path = generate_video_from_image(saint_vscenes[0], slides=saint_vscenes, narration_text=saint_narration, theme="saint", content_type="saint")
+                vid_path = generate_video_from_image(
+                    saint_vscenes[0],
+                    slides=saint_vscenes,
+                    narration_text=saint_narration,
+                    theme="saint",
+                    content_type="saint",
+                    narrator_style=eff_style,
+                    reference=ref_label,
+                    channel_niche="catholic",
+                )
                 if vid_path:
                     vid_path_str = str(vid_path)
             except Exception as e_vid:
                 log.warning(f"Vídeo de apoio do Santo do Dia não pôde ser gerado: {e_vid}")
 
-        db.update_post_media(post_id, str(img_path), vid_path_str)
+        db.update_post_media(post_id, str(img_path), vid_path_str, narrator_style=eff_style)
         target_platform = publisher or DEFAULT_PUBLISHER
         db.enqueue(post_id, target_platform)
         log.info(f"Post do Santo do Dia pronto na fila! (Post #{post_id} | Vídeo MP4 multi-cena 9:16 para Reels, TikTok e YouTube)")
@@ -776,7 +898,8 @@ def run_novena_pipeline(
     target_date: date | None = None,
     publisher: str = DEFAULT_PUBLISHER,
     make_video: bool = True,
-    dispatch: bool = False
+    dispatch: bool = False,
+    narrator_style: str | None = None,
 ) -> int | None:
     """Executa o pipeline completo para a Novena Litúrgica ativa."""
     log.info("=== [PIPELINE ESPECIAL] Novena Litúrgica ===")
@@ -792,7 +915,7 @@ def run_novena_pipeline(
         if not post_ids:
             return None
         pid = post_ids[0]
-        step_media(db, limit=1, make_video=make_video, post_id=pid)
+        step_media(db, limit=1, make_video=make_video, post_id=pid, narrator_style=narrator_style)
         if dispatch:
             step_dispatch(db, platform=publisher, limit=1, make_video=make_video, post_id=pid)
         log.info(f"Novena ({nov['saint_name']} - Dia {nov['novena_day']}) processada com sucesso! Post #{pid}")
@@ -801,33 +924,218 @@ def run_novena_pipeline(
         db.close()
 
 
+def _resolve_evening_source(target_date: date | None = None) -> str:
+    """
+    Grade semanal devocional de alta conversão para o horário noturno (19:30):
+    Prioriza a devoção popular designada para o dia da semana:
+    - Seg: São Miguel Arcanjo | Ter: Santo Antônio | Qua: Santo Expedito
+    - Qui: São Bento | Sex: Santa Rita | Sáb: Nossa Senhora Aparecida | Dom: Salmo 91 / Paz
+    """
+    return "devotional"
+
+
 def run_prayer_pipeline(
-    source: str = "prayer",
+    source: str = "devotional",
     publisher: str = DEFAULT_PUBLISHER,
     make_video: bool = True,
-    dispatch: bool = False
+    dispatch: bool = False,
+    narrator_style: str | None = None,
+    target_date: date | None = None,
 ) -> int | None:
-    """Executa o pipeline completo para Orações Clássicas ou Salmos."""
-    log.info(f"=== [PIPELINE ESPECIAL] Oração Clássica / Salmo ({source}) ===")
+    """Executa o pipeline completo noturno (Devoção Semanal, Salmo, Oração Clássica ou IA) com fallback em cadeia."""
+    eff_date = target_date or date.today()
+    log.info(f"=== [PIPELINE ESPECIAL] Conteúdo Noturno ({source}) para {eff_date} ===")
     db = DBManager(DB_PATH)
     try:
-        if source in ("psalm", "salmo", "salmos"):
-            item = collect_psalm_of_day(db)
+        src_norm = (source or "devotional").strip().lower()
+        if src_norm in ("mercy", "misericordia", "divina_misericordia", "15h"):
+            chain = ["mercy", "devotional", "prayer", "psalm"]
+        elif src_norm in ("devotional", "devocional", "devocao", "devotion"):
+            chain = ["devotional", "psalm", "prayer", "ai_prayer", "evening_wisdom"]
+        elif src_norm in ("psalm", "salmo", "salmos"):
+            chain = ["psalm", "devotional", "prayer", "ai_prayer", "evening_wisdom"]
+        elif src_norm == "ai_prayer":
+            chain = ["ai_prayer", "devotional", "prayer", "evening_wisdom", "psalm"]
+        elif src_norm == "evening_wisdom":
+            chain = ["evening_wisdom", "devotional", "prayer", "ai_prayer", "psalm"]
         else:
-            item = collect_classic_prayers(db, count=1)
+            chain = ["prayer", "devotional", "ai_prayer", "evening_wisdom", "psalm"]
+
+        item = None
+        used_source = "prayer"
+        for cand in chain:
+            try:
+                if cand == "mercy":
+                    collected_m = collect_mercy_hour_prayer(db)
+                    item = collected_m[0] if collected_m else None
+                elif cand == "devotional":
+                    collected_dev = collect_devotional_evening_prayer(db, target_date=eff_date)
+                    item = collected_dev[0] if collected_dev else None
+                elif cand == "psalm":
+                    item = collect_psalm_of_day(db)
+                elif cand == "ai_prayer":
+                    item = collect_ai_evening_prayer(db)
+                elif cand == "evening_wisdom":
+                    item = collect_saint_wisdom_or_motivation(db, count=1)
+                else:
+                    item = collect_classic_prayers(db, count=1)
+            except Exception as exc_col:
+                log.warning(f"Falha na coleta noturna '{cand}': {exc_col}")
+                item = None
+            if item:
+                used_source = cand
+                break
+
         if not item:
-            log.warning("Nenhuma oração ou salmo disponível para coleta.")
+            log.warning("Nenhuma oração, salmo ou reflexão disponível para coleta após fallback completo.")
             return None
 
-        post_ids = step_process(db, limit=1, publisher=publisher, source="psalm" if source in ("psalm", "salmo", "salmos") else "prayer")
+        db_source = "psalm" if used_source == "psalm" else "prayer"
+        post_ids = step_process(db, limit=1, publisher=publisher, source=db_source)
         if not post_ids:
             return None
         pid = post_ids[0]
-        step_media(db, limit=1, make_video=make_video, post_id=pid)
+        step_media(db, limit=1, make_video=make_video, post_id=pid, narrator_style=narrator_style)
         if dispatch:
             step_dispatch(db, platform=publisher, limit=1, make_video=make_video, post_id=pid)
-        log.info(f"Oração/Salmo ({source}) processado com sucesso! Post #{pid}")
+        log.info(f"Conteúdo noturno ({used_source}) processado com sucesso! Post #{pid}")
         return pid
+    finally:
+        db.close()
+
+
+def run_story_pipeline(
+    mode: str = "story",
+    passage: str | None = None,
+    place_id: str | None = None,
+    style: str | None = None,
+    publisher: str = DEFAULT_PUBLISHER,
+    make_video: bool = True,
+    dispatch: bool = False,
+    allow_network: bool = True,
+    db_path: Path | None = None,
+    output_root: Path | None = None,
+) -> int | None:
+    """
+    Gera rascunho de História Bíblica Animada (padrão 3D) ou Reconstrução Histórica ('Como era...'),
+    salvando no banco para revisão humana no painel antes de publicar (dispatch=False por padrão).
+    """
+    from src.story import (
+        build_story_video,
+        generate_story_script,
+        get_curated_poc_script,
+        get_place,
+        pick_next_place_entry,
+        pick_next_story_entry,
+    )
+
+    eff_mode = "place" if (mode or "").strip().lower() in ("place", "como_era", "local") else "story"
+    log.info(f"=== [PIPELINE HISTÓRIA] Modo: {eff_mode} ===")
+
+    db = DBManager(db_path or DB_PATH)
+    try:
+        used_rows = db.conn.execute(
+            "SELECT reference FROM verses WHERE source IN ('story', 'place')"
+        ).fetchall()
+        used_refs = [str(r[0]) for r in used_rows if r and r[0]]
+
+        if eff_mode == "place":
+            place = get_place(place_id) if place_id else pick_next_place_entry(used_refs)
+            if not place:
+                place = pick_next_place_entry(used_refs)
+            if place["id"] == "mar_galileia_barco_pesca" and (not allow_network or not passage):
+                script = get_curated_poc_script("mc_4_35_41", mode="place")
+            else:
+                facts = "; ".join(place.get("archaeological_facts", []))
+                ref_label = passage or f"Como era {place['name']}"
+                script = generate_story_script(
+                    reference=ref_label,
+                    passage_text=facts,
+                    mode="place",
+                    place_id=place["id"],
+                    num_scenes=5,
+                    allow_network=allow_network,
+                )
+            script.style = style or "historical_realistic"
+            hashtags = ["comoeranabiblia", "arqueologiabiblica", "biblia", "fe", "historia"]
+        else:
+            if passage:
+                norm_p = passage.strip().lower().replace(",", "_").replace(" ", "_")
+                if norm_p in ("mc_4_35_41", "mc_4.35-41", "tempestade"):
+                    script = get_curated_poc_script("mc_4_35_41", mode="story")
+                else:
+                    script = generate_story_script(
+                        reference=passage,
+                        mode="story",
+                        place_id=place_id,
+                        allow_network=allow_network,
+                    )
+            else:
+                entry = pick_next_story_entry(used_refs)
+                if entry["key"] == "mc_4_35_41":
+                    script = get_curated_poc_script("mc_4_35_41", mode="story")
+                else:
+                    script = generate_story_script(
+                        reference=entry["reference"],
+                        mode="story",
+                        place_id=entry["place_id"],
+                        allow_network=allow_network,
+                    )
+            script.style = style or STORY_STYLE
+            hashtags = ["historiabiblica", "desenho3d", "biblia", "fe", "evangelho"]
+
+        raw_hash_key = f"{eff_mode}|{script.reference}|{script.style}|{date.today().isoformat()}"
+        content_hash = hashlib.sha256(raw_hash_key.encode("utf-8")).hexdigest()
+        if db.verse_exists(content_hash):
+            content_hash = hashlib.sha256(f"{raw_hash_key}|{time.time_ns()}".encode("utf-8")).hexdigest()
+
+        full_narration = " ".join(s.narration for s in script.scenes)
+        verse_id = db.insert_verse(
+            source=eff_mode,
+            reference=f"{script.title} ({script.reference})",
+            text=full_narration,
+            content_hash=content_hash,
+            translation=f"Story {script.style}",
+        )
+        post_id = db.insert_post(
+            verse_id=verse_id,
+            formatted_text=full_narration,
+            hashtags=hashtags,
+            visual_prompt=script.scenes[0].visual_en if script.scenes else "",
+            hook_title=script.hook_title,
+        )
+
+        stories_root = Path(output_root) if output_root else (Path(OUTPUT_VIDEOS).parent / "stories")
+        try:
+            res = build_story_video(
+                script=script,
+                output_dir=stories_root / f"post_{post_id:04d}",
+                slug=f"post_{post_id:04d}",
+                allow_network_images=allow_network,
+                allow_placeholder_fallback=not allow_network,
+                enable_particles=make_video,
+            )
+        except Exception:
+            db.delete_post_draft(post_id)
+            raise
+
+        db.update_post_media(
+            post_id=post_id,
+            image_path=str(res["contact_sheet_path"]),
+            video_path=str(res["video_path"]),
+        )
+        db.conn.execute(
+            "UPDATE posts SET formatted_text = ?, caption = ? WHERE id = ?",
+            (res["caption"], res["caption"], post_id),
+        )
+        db.conn.commit()
+
+        if dispatch:
+            db.enqueue(post_id, publisher)
+            step_dispatch(db, platform=publisher, limit=1, make_video=True, post_id=post_id)
+
+        log.info(f"História ({eff_mode}, {script.style}) gerada para revisão: Post #{post_id}")
+        return post_id
     finally:
         db.close()
 
@@ -1043,13 +1351,82 @@ def run_carousel_pipeline(
 
 
 
+def run_gospel_pipeline(
+    slot: str = "morning",
+    theme: str | None = None,
+    publisher: str = DEFAULT_PUBLISHER,
+    make_video: bool = True,
+    dispatch: bool = False,
+    narrator_style: str | None = None,
+    target_date: date | None = None,
+) -> int | None:
+    """Executa o pipeline completo do canal Evangélico / Gospel:
+    - slot == 'morning': Café com Deus / Palavra Matinal (06:00)
+    - slot == 'midday': Pílula de Fé (Ansiedade, Cura, Família) (12:00)
+    - slot == 'evening': Oração da Noite & Salmo de Paz (21:00)
+    """
+    log.info(f"=== [PIPELINE GOSPEL] Slot: {slot.upper()} (Data: {target_date or date.today()}) ===")
+    db = DBManager(DB_PATH)
+    try:
+        item = collect_gospel_devotional(db, slot=slot, theme=theme)
+        if not item:
+            log.warning(f"Não foi possível coletar devocional Gospel para slot {slot}")
+            return None
+
+        if item.get("source") == "classic":
+            ai_data = format_classic_devotional_post(item, slot=slot)
+            final_caption = append_source_attribution(
+                ai_data.get("caption", ""),
+                source="classic",
+                translation=item.get("bible_ref", "Domínio Público"),
+                formatted_text=ai_data["formatted_text"],
+                hashtags=ai_data.get("hashtags"),
+            )
+        else:
+            ai_data = format_gospel_devotional_post(item["reference"], item["text"], slot=slot)
+            final_caption = append_source_attribution(
+                ai_data.get("caption", ""),
+                source="bible",
+                translation=item.get("translation", "Almeida Atualizada 1900"),
+                formatted_text=ai_data["formatted_text"],
+                hashtags=ai_data.get("hashtags"),
+            )
+        post_id = db.insert_post(
+            verse_id=item["verse_id"],
+            formatted_text=ai_data["formatted_text"],
+            hashtags=ai_data.get("hashtags", []),
+            visual_prompt=ai_data.get("visual_prompt", ""),
+            caption=final_caption,
+            hook_title=ai_data.get("hook_title", ""),
+            channel_niche="gospel",
+        )
+        target_platform = publisher or DEFAULT_PUBLISHER
+        db.enqueue(post_id, target_platform)
+
+        if make_video:
+            step_media(db, make_video=True, post_id=post_id, narrator_style=narrator_style or "auto")
+
+        if dispatch:
+            log.info(f"Disparando post Gospel #{post_id} via {target_platform}...")
+            step_dispatch(db, platform=target_platform, limit=1, make_video=make_video, post_id=post_id)
+
+        log.info(f"✅ Pipeline Gospel concluído com sucesso: Post ID={post_id} ({item['reference']})")
+        return post_id
+    except Exception as exc:
+        log.error(f"Erro no pipeline Gospel ({slot}): {exc}")
+        return None
+    finally:
+        db.close()
+
+
 def run_pipeline(
     source: str = "both",
     count: int = POSTS_PER_RUN,
     make_video: bool = True,
     publisher: str = DEFAULT_PUBLISHER,
     dispatch_limit: int | None = None,
-    theme: str = "general"
+    theme: str = "general",
+    narrator_style: str | None = None,
 ) -> None:
     # Delegação para pipelines especializados
     if source in ("saint", "saints", "santo"):
@@ -1059,14 +1436,19 @@ def run_pipeline(
             target_date=target_saint_date,
             publisher=publisher,
             make_video=make_video,
-            dispatch=True
+            dispatch=True,
+            narrator_style=narrator_style,
         )
         return
     elif source in ("novena", "novenas"):
-        run_novena_pipeline(publisher=publisher, make_video=make_video, dispatch=True)
+        run_novena_pipeline(
+            publisher=publisher, make_video=make_video, dispatch=True, narrator_style=narrator_style
+        )
         return
     elif source in ("prayer", "prayers", "oracao", "oracoes", "psalm", "salmo"):
-        run_prayer_pipeline(source=source, publisher=publisher, make_video=make_video, dispatch=True)
+        run_prayer_pipeline(
+            source=source, publisher=publisher, make_video=make_video, dispatch=True, narrator_style=narrator_style
+        )
         return
 
     db = DBManager(DB_PATH)
@@ -1074,7 +1456,7 @@ def run_pipeline(
 
         step_collect(db, source=source, count=count, theme=theme)
         step_process(db, limit=count, publisher=publisher, theme=theme, source=source if source != "both" else None)
-        step_media(db, limit=count, make_video=make_video)
+        step_media(db, limit=count, make_video=make_video, narrator_style=narrator_style)
         limit_to_send = dispatch_limit if dispatch_limit is not None else count
         step_dispatch(db, platform=publisher, limit=limit_to_send, make_video=make_video)
         log.info(f"Pipeline concluído com sucesso! (Tema: {theme})")
@@ -1090,7 +1472,7 @@ def check_and_catchup_missed_post(
 ) -> None:
     """
     Auto-recuperação pós-reinicialização / queda do daemon:
-    Verifica as 3 janelas oficiais do dia (06:30, 12:00 e 18:00).
+    Verifica as janelas oficiais do dia (06:30, 12:00, 15:00 seg/qua/sex e 21:30).
     Se o horário já passou e o post da janela ainda não foi enviado hoje, executa o catch-up.
     """
     now = datetime.now().astimezone()
@@ -1100,12 +1482,22 @@ def check_and_catchup_missed_post(
     morning_end = datetime.combine(today, dtime(11, 59, 59)).astimezone()
 
     midday_start = datetime.combine(today, dtime.fromisoformat(MIDDAY)).astimezone()
-    midday_end = datetime.combine(today, dtime(17, 59, 59)).astimezone()
-
+    mercy_start = datetime.combine(today, dtime.fromisoformat(MERCY_HOUR)).astimezone()
     evening_start = datetime.combine(today, dtime.fromisoformat(EVENING)).astimezone()
+    midday_end = evening_start - timedelta(seconds=1)
     evening_end = datetime.combine(today, dtime(23, 59, 59)).astimezone()
 
     log.info(f"[SELF-HEALING] Verificando se posts do dia foram entregues ({now.strftime('%d/%m/%Y %H:%M:%S')})...")
+
+    # Garante que os blocos da Live 24/7 estejam sincronizados para a data de hoje
+    try:
+        from scripts.daily_live_sync import sync_today_gospel, sync_today_saint
+        if now.hour >= 6:
+            sync_today_gospel(today, force=False)
+        if now.hour >= 12:
+            sync_today_saint(today, force=False)
+    except Exception as e_ls:
+        log.warning(f"Aviso ao checar sincronização da Live 24/7: {e_ls}")
 
     if now < morning_start:
         log.info("⏳ Madrugada / início da manhã. Aguardando primeiro agendamento matinal (06:30 - Evangelho do Dia).")
@@ -1142,7 +1534,7 @@ def check_and_catchup_missed_post(
                 log.error(f"❌ Falha ao recuperar Parte 2 do Evangelho: {exc}")
         return
 
-    # Janela 2: 12:00 - Santo do Dia Oficial
+    # Janela 2: 12:00 - Santo do Dia Oficial (+ 15:00 Hora da Misericórdia seg/qua/sex)
     if midday_start <= now <= midday_end:
         has_saint, post_info = db.has_post_published_between(midday_start, midday_end, source="saint")
         if not (has_saint and post_info):
@@ -1166,21 +1558,57 @@ def check_and_catchup_missed_post(
                 log.info("✅ Post do Santo do Dia concluído com sucesso!")
             except Exception as exc:
                 log.error(f"❌ Falha ao executar post do Santo do Dia: {exc}")
+
+        if now >= mercy_start and is_mercy_hour_day(today):
+            has_mercy, mercy_info = db.has_post_published_between(mercy_start, midday_end, source="prayer")
+            if has_mercy and mercy_info:
+                pub_m = mercy_info.get("published_at", "")
+                log.info(f"✅ [OK] Hora da Misericórdia ({MERCY_HOUR}) já foi publicada (Post #{mercy_info.get('id')} às {pub_m[:19]}).")
+            else:
+                pending_mercy = db.conn.execute(
+                    """SELECT p.id FROM posts p
+                       JOIN verses v ON v.id = p.verse_id
+                       WHERE p.status = 'created' AND v.source = 'prayer'
+                         AND lower(v.reference) LIKE '%miseric%'
+                         AND date(p.created_at) >= date('now', '-1 day')
+                       ORDER BY p.id DESC LIMIT 1"""
+                ).fetchone()
+                if pending_mercy:
+                    log.info(f"⏳ [AGUARDANDO APROVAÇÃO] Hora da Misericórdia #{pending_mercy['id']} já está na fila de aprovação.")
+                else:
+                    log.warning(f"⚠️ [CATCH-UP] Hora da Misericórdia ({MERCY_HOUR}) já passou e não foi enviada!")
+                    log.info("🚀 Executando catch-up da Hora da Misericórdia agora...")
+                    try:
+                        run_prayer_pipeline(source="mercy", publisher=publisher, make_video=make_video, dispatch=True, target_date=today)
+                        log.info("✅ Hora da Misericórdia concluída com sucesso!")
+                    except Exception as exc:
+                        log.error(f"❌ Falha ao executar catch-up da Hora da Misericórdia: {exc}")
         return
 
-    # Janela 3: 18:00 - Oração / Salmo Noturno
+    # Janela 3: Devoção Noturna / Completas
     if now >= evening_start:
         has_evening, post_info = db.has_post_published_between(evening_start, evening_end)
+        if not (has_evening and post_info):
+            # Evita duplicar ou publicar automaticamente se já existe post noturno aguardando aprovação na fila
+            pending_ev = db.conn.execute(
+                """SELECT p.id, p.created_at FROM posts p
+                   JOIN verses v ON v.id = p.verse_id
+                   WHERE p.status = 'created' AND v.source IN ('prayer', 'psalm')
+                     AND date(p.created_at) >= date('now', '-1 day')
+                   ORDER BY p.id DESC LIMIT 1"""
+            ).fetchone()
+            if pending_ev:
+                log.info(f"⏳ [AGUARDANDO APROVAÇÃO] Post noturno #{pending_ev['id']} já está na fila de aprovação.")
+                return
+
         if has_evening and post_info:
             pub_time = post_info.get("published_at", "")
-            log.info(f"✅ [OK] Post noturno das 18:00 de hoje já foi publicado (Post #{post_info.get('id')} às {pub_time[:19]}).")
+            log.info(f"✅ [OK] Post noturno das {EVENING} de hoje já foi publicado (Post #{post_info.get('id')} às {pub_time[:19]}).")
         else:
-            log.warning("⚠️ [CATCH-UP] Horário noturno (18:00) já passou e NENHUM post foi enviado nesta janela!")
-            log.info("🚀 Executando post noturno (Oração / Salmo) agora...")
+            log.warning(f"⚠️ [CATCH-UP] Horário noturno ({EVENING}) já passou e NENHUM post foi enviado nesta janela!")
+            log.info(f"🚀 Executando post noturno (Grade Devocional {EVENING}) agora...")
             try:
-                is_even = (datetime.now().day % 2 == 0)
-                src = "psalm" if is_even else "prayer"
-                run_prayer_pipeline(source=src, publisher=publisher, make_video=make_video, dispatch=True)
+                run_prayer_pipeline(source="devotional", publisher=publisher, make_video=make_video, dispatch=True, target_date=today)
                 log.info("✅ Post noturno concluído com sucesso!")
             except Exception as exc:
                 log.error(f"❌ Falha ao executar post noturno: {exc}")
@@ -1234,20 +1662,34 @@ def main() -> None:
     parser.add_argument("--gospel", action="store_true", help="Gera post do Evangelho do Dia (liturgia diária oficial)")
     parser.add_argument("--gospel-part2", action="store_true", help="Gera e publica a Parte 2 do Evangelho do Dia (quando dividido)")
     parser.add_argument("--prayer", action="store_true", help="Gera post de Grandes Orações e Salmos clássicos")
+    parser.add_argument("--mercy", action="store_true", help="Gera post da Hora da Misericórdia (15h)")
     parser.add_argument("--psalm", action="store_true", help="Gera post do Salmo Responsorial do Dia")
     parser.add_argument("--community", action="store_true", help="Gera post de Oração Comunitária com nomes de inscritos")
+    parser.add_argument("--story", action="store_true", help="Gera História Bíblica animada (padrão 3D) para revisão")
+    parser.add_argument("--story-place", action="store_true", help="Gera vídeo 'Como era na Bíblia' para revisão")
+    parser.add_argument("--story-passage", type=str, default=None, help="Passagem bíblica ou place_id opcional para história")
+    parser.add_argument("--story-style", type=str, default=None, help="Estilo visual da história (3d_animated, 2d_storybook, historical_realistic)")
     parser.add_argument("--carousel", action="store_true", help="Dispara a versão Carrossel 4:5 para o feed do Instagram")
     parser.add_argument("--count", type=int, default=POSTS_PER_RUN, help="Quantidade de itens")
     parser.add_argument("--no-video", action="store_true", help="Desativa renderização de vídeo MP4 (gera apenas imagem estática)")
     parser.add_argument("--video", action="store_true", default=True, help="Gera vídeo MP4 dinâmico com narração (ativo por padrão)")
     parser.add_argument("--publisher", choices=["all", "tiktok", "instagram_direct", "tiktok_direct", "webhook", "postproxy", "buffer"], default=DEFAULT_PUBLISHER, help="Canal de publicação")
-    parser.add_argument("--theme", choices=["morning", "midday", "evening", "general", "ansiedade", "cansaco", "medo", "familia", "esperanca", "cura", "sunday_blessing"], default="general", help="Tema ou dor emocional do post")
+    parser.add_argument("--theme", choices=["morning", "midday", "evening", "general", "ansiedade", "cansaco", "medo", "familia", "esperanca", "cura", "sunday_blessing", "castelo_forte", "classic"], default="general", help="Tema ou dor emocional do post")
     parser.add_argument("--list-profiles", action="store_true", help="Lista perfis conectados no Postproxy")
     parser.add_argument("--analytics", action="store_true", help="Sincroniza métricas do Buffer e exibe painel de inteligência")
     parser.add_argument("--daemon", action="store_true", help="Executa em segundo plano com agendamento diário")
+    parser.add_argument("--niche", choices=["catholic", "gospel", "all"], default="catholic", help="Nicho de canal (catholic | gospel | all)")
+    parser.add_argument("--gospel-slot", choices=["morning", "midday", "evening"], default="morning", help="Slot do devocional Gospel")
+    parser.add_argument("--gospel-devotional", action="store_true", help="Gera devocional do canal Gospel (Café com Deus / Palavra Matinal)")
     parser.add_argument("--cut-url", type=str, default="", help="URL do YouTube ou vídeo para corte inteligente no VideoFlow")
     parser.add_argument("--cut-preset", type=str, default="biblico", help="Preset do VideoFlow (padrão: biblico)")
     parser.add_argument("--cut-wait", action="store_true", help="Aguarda conclusão do job no VideoFlow e importa vídeos gerados")
+    parser.add_argument(
+        "--narrator-style",
+        choices=["classic", "mascot", "first_person", "auto"],
+        default=None,
+        help="Estilo do narrador 3D ('classic', 'mascot', 'first_person', 'auto')",
+    )
 
     args = parser.parse_args()
     make_video_eff = not args.no_video
@@ -1268,12 +1710,27 @@ def main() -> None:
     if args.daemon:
         import schedule
         daily_count = 1 if args.count == POSTS_PER_RUN else args.count
-        log.info("Iniciando modo Daemon com grade de alta conversão (3 Vídeos por dia + Analytics Noturno):")
-        log.info(f"  🌅 06:30 -> Vídeo 9:16: Evangelho do Dia (Reels, TikTok, YouTube)")
-        log.info(f"  🌅 09:30 -> Vídeo 9:16: Evangelho do Dia - Parte 2 (somente se o texto integral exceder 170s)")
-        log.info(f"  🕊️ 12:00 -> Vídeo 9:16: Santo do Dia Oficial (Reels, TikTok, YouTube)")
-        log.info(f"  🌙 18:00 -> Vídeo 9:16: Salmo Responsorial ou Oração de Proteção (Reels, TikTok, YouTube)")
-        log.info(f"  📊 23:15 -> Sincronização de Métricas & Analytics")
+        log.info("Iniciando modo Daemon com grade litúrgica e de alta conversão:")
+        log.info(f"  🔔 {LIVE_SYNC_MORNING} -> Live 24/7: Pré-render Evangelho de Hoje (16:9 e 9:16)")
+        log.info(f"  🌅 {MORNING} -> Vídeo 9:16: Evangelho do Dia (Reels, TikTok, YouTube)")
+        log.info(f"  🌅 {MORNING_PART2} -> Vídeo 9:16: Evangelho do Dia - Parte 2 (somente se o texto integral exceder 170s)")
+        log.info(f"  🔔 {LIVE_SYNC_MIDDAY} -> Live 24/7: Pré-render Santo de Hoje (16:9 e 9:16)")
+        log.info(f"  🕊️ {MIDDAY} -> Vídeo 9:16: Santo do Dia Oficial (Reels, TikTok, YouTube)")
+        log.info(f"  ❤️ {MERCY_HOUR} -> Vídeo 9:16: Hora da Misericórdia (seg/qua/sex)")
+        log.info(f"  🎬 {STORY_TIME} -> Rascunho 9:16: História Bíblica 3D / Como Era na Bíblia (ter/qui/sáb/dom)")
+        log.info(f"  🌙 {EVENING} -> Vídeo 9:16: Devoção Noturna & Completas (Reels, TikTok, YouTube)")
+        log.info(f"  📊 {ANALYTICS} -> Sincronização de Métricas & Analytics")
+
+        # 0a. Pré-render da Live 24/7 às 05:30 (Evangelho do Dia)
+        def _live_sync_gospel_job():
+            try:
+                log.info(f"🔔 [{LIVE_SYNC_MORNING}] Sincronizando Evangelho de Hoje para a Live 24/7...")
+                from scripts.daily_live_sync import sync_today_gospel
+                sync_today_gospel(date.today())
+            except Exception as e_ls:
+                log.warning(f"Falha na sincronização do Evangelho da Live: {e_ls}")
+
+        schedule.every().day.at(LIVE_SYNC_MORNING).do(_live_sync_gospel_job)
 
         # 1. Agendamento das 06:30 (Manhã: Evangelho do Dia)
         def _morning_job():
@@ -1296,6 +1753,17 @@ def main() -> None:
 
         schedule.every().day.at(MORNING_PART2).do(_morning_part2_job)
 
+        # 1c. Pré-render da Live 24/7 às 11:30 (Santo do Dia)
+        def _live_sync_saint_job():
+            try:
+                log.info(f"🔔 [{LIVE_SYNC_MIDDAY}] Sincronizando Santo de Hoje para a Live 24/7...")
+                from scripts.daily_live_sync import sync_today_saint
+                sync_today_saint(date.today())
+            except Exception as e_ls:
+                log.warning(f"Falha na sincronização do Santo da Live: {e_ls}")
+
+        schedule.every().day.at(LIVE_SYNC_MIDDAY).do(_live_sync_saint_job)
+
         # 2. Agendamento das 12:00 (Meio-dia: Santo do Dia Oficial)
         def _midday_saint_job():
             log.info("🕊️ [12:00] Publicando Santo do Dia oficial (Vídeo 9:16)...")
@@ -1308,17 +1776,74 @@ def main() -> None:
 
         schedule.every().day.at(MIDDAY).do(_midday_saint_job)
 
-        # 3. Agendamento das 18:00 (Noite: Oração de Proteção ou Salmo do Dia)
+        # 2b. Agendamento das 15:00 (Hora da Misericórdia - seg/qua/sex)
+        def _mercy_hour_job():
+            today = date.today()
+            if not is_mercy_hour_day(today):
+                return
+            log.info(f"🕊️ [{MERCY_HOUR}] Publicando Hora da Misericórdia (Vídeo 9:16)...")
+            run_prayer_pipeline(
+                source="mercy",
+                publisher=args.publisher,
+                make_video=make_video_eff,
+                dispatch=True,
+                target_date=today,
+            )
+
+        schedule.every().day.at(MERCY_HOUR).do(_mercy_hour_job)
+
+        # 2c. Agendamento de Novena Litúrgica (17:30 - Quando ativa no calendário)
+        def _novena_job():
+            today = date.today()
+            active = check_active_novena(today)
+            if not active:
+                log.info(f"🕊️ [{NOVENA_TIME}] Nenhuma novena litúrgica ativa hoje ({today.strftime('%d/%m')}). Slot dispensado.")
+                return
+            log.info(f"🕊️ [{NOVENA_TIME}] Publicando Novena Litúrgica ativa: {active['saint_name']} (Dia {active['novena_day']}/{active['total_days']})...")
+            run_novena_pipeline(target_date=today, publisher=args.publisher, make_video=make_video_eff, dispatch=True)
+
+        schedule.every().day.at(NOVENA_TIME).do(_novena_job)
+
+        # 3. Agendamento Noturno / Completas (21:30: Grade Devocional Semanal)
         def _evening_prayer_job():
-            is_even = (datetime.now().day % 2 == 0)
-            if is_even:
-                log.info("🌙 Noturno Oficial: Salmo Responsorial do Dia (Liturgia CNBB)")
-                run_prayer_pipeline(source="psalm", publisher=args.publisher, make_video=make_video_eff, dispatch=True)
-            else:
-                log.info("🌙 Noturno Oficial: Oração Clássica de Proteção (Salmo 91, São Bento, São Miguel)")
-                run_prayer_pipeline(source="prayer", publisher=args.publisher, make_video=make_video_eff, dispatch=True)
+            today = date.today()
+            from config.posting_schedule import resolve_evening_devotion
+            dev_info = resolve_evening_devotion(today)
+            log.info(f"🌙 Noturno Oficial ({EVENING}): Devoção de {dev_info.get('name')} — {dev_info.get('focus')}")
+            run_prayer_pipeline(source="devotional", publisher=args.publisher, make_video=make_video_eff, dispatch=True, target_date=today)
 
         schedule.every().day.at(EVENING).do(_evening_prayer_job)
+
+        # 3b. Agendamento semanal (15:30 ter/qui/sáb histórias 3D + dom 'Como era...') sem envio automático
+        def _weekly_story_job():
+            mode = resolve_weekly_story_mode(date.today())
+            if not mode:
+                return
+            log.info(f"🎬 [{STORY_TIME}] Gerando rascunho semanal ({mode}) para revisão humana no painel...")
+            run_story_pipeline(mode=mode, publisher=args.publisher, make_video=make_video_eff, dispatch=False)
+
+        schedule.every().day.at(STORY_TIME).do(_weekly_story_job)
+
+        # 4a. Agendamento Gospel das 06:00 (Café com Deus / Palavra Matinal)
+        def _gospel_morning_job():
+            log.info(f"☀️ [{GOSPEL_MORNING}] Publicando Café com Deus (Canal Gospel)...")
+            run_gospel_pipeline(slot="morning", publisher=args.publisher, make_video=make_video_eff, dispatch=True)
+
+        schedule.every().day.at(GOSPEL_MORNING).do(_gospel_morning_job)
+
+        # 4b. Agendamento Gospel das 12:00 (Pílula de Fé / Ansiedade, Cura, Família)
+        def _gospel_midday_job():
+            log.info(f"🌿 [{GOSPEL_MIDDAY}] Publicando Pílula de Fé (Canal Gospel)...")
+            run_gospel_pipeline(slot="midday", publisher=args.publisher, make_video=make_video_eff, dispatch=True)
+
+        schedule.every().day.at(GOSPEL_MIDDAY).do(_gospel_midday_job)
+
+        # 4c. Agendamento Gospel das 21:00 (Oração da Noite & Salmo de Paz)
+        def _gospel_evening_job():
+            log.info(f"🌙 [{GOSPEL_EVENING}] Publicando Oração da Noite & Salmo de Paz (Canal Gospel)...")
+            run_gospel_pipeline(slot="evening", publisher=args.publisher, make_video=make_video_eff, dispatch=True)
+
+        schedule.every().day.at(GOSPEL_EVENING).do(_gospel_evening_job)
 
         # Agendamento das 23:15 (Loop de Métricas & Analytics Noturno)
         def _analytics_job():
@@ -1329,6 +1854,11 @@ def main() -> None:
                 print_analytics_report(summary)
             except Exception as e_an:
                 log.warning(f"Falha na sincronização periódica de analytics: {e_an}")
+            try:
+                from src.community.agent import run_interaction_cycle
+                run_interaction_cycle(limit_per_run=10)
+            except Exception as e_comm:
+                log.warning(f"Ciclo de comentários ignorado: {e_comm}")
 
         schedule.every().day.at(ANALYTICS).do(_analytics_job)
 
@@ -1345,6 +1875,20 @@ def main() -> None:
             schedule.run_pending()
             time.sleep(30)
 
+    if args.gospel_devotional or (args.niche == "gospel" and not args.daemon):
+        slot = args.gospel_slot
+        if args.theme in ("morning", "evening", "midday"):
+            slot = args.theme
+        run_gospel_pipeline(
+            slot=slot,
+            theme=args.theme,
+            publisher=args.publisher,
+            make_video=make_video_eff,
+            dispatch=args.dispatch,
+            narrator_style=args.narrator_style,
+        )
+        return
+
     if args.carousel:
         src = args.source if args.source in ("gospel", "prayer", "psalm", "saint", "novena") else "gospel"
         run_carousel_pipeline(source=src, publisher=args.publisher)
@@ -1355,23 +1899,58 @@ def main() -> None:
         return
 
     if args.saint:
-        run_saint_pipeline(publisher=args.publisher, make_video=make_video_eff, dispatch=args.dispatch)
+        run_saint_pipeline(
+            publisher=args.publisher, make_video=make_video_eff, dispatch=args.dispatch,
+            narrator_style=args.narrator_style,
+        )
         return
 
     if args.novena:
-        run_novena_pipeline(publisher=args.publisher, make_video=make_video_eff, dispatch=args.dispatch)
+        run_novena_pipeline(
+            publisher=args.publisher, make_video=make_video_eff, dispatch=args.dispatch,
+            narrator_style=args.narrator_style,
+        )
         return
 
     if args.psalm:
-        run_prayer_pipeline(source="psalm", publisher=args.publisher, make_video=make_video_eff, dispatch=args.dispatch)
+        run_prayer_pipeline(
+            source="psalm", publisher=args.publisher, make_video=make_video_eff, dispatch=args.dispatch,
+            narrator_style=args.narrator_style,
+        )
         return
 
     if args.prayer:
-        run_prayer_pipeline(source="prayer", publisher=args.publisher, make_video=make_video_eff, dispatch=args.dispatch)
+        run_prayer_pipeline(
+            source="prayer", publisher=args.publisher, make_video=make_video_eff, dispatch=args.dispatch,
+            narrator_style=args.narrator_style,
+        )
+        return
+
+    if args.mercy:
+        run_prayer_pipeline(
+            source="mercy", publisher=args.publisher, make_video=make_video_eff, dispatch=args.dispatch,
+            narrator_style=args.narrator_style,
+        )
         return
 
     if args.community:
-        run_pipeline(source="community", count=1, make_video=make_video_eff, publisher=args.publisher, theme="evening")
+        run_pipeline(
+            source="community", count=1, make_video=make_video_eff, publisher=args.publisher,
+            theme="evening", narrator_style=args.narrator_style,
+        )
+        return
+
+    if args.story or args.story_place:
+        s_mode = "place" if args.story_place else "story"
+        run_story_pipeline(
+            mode=s_mode,
+            passage=None if args.story_place else args.story_passage,
+            place_id=args.story_passage if args.story_place else None,
+            style=args.story_style,
+            publisher=args.publisher,
+            make_video=make_video_eff,
+            dispatch=args.dispatch,
+        )
         return
     if args.cut_url:
         run_videoflow_cut(url=args.cut_url, preset=args.cut_preset, wait=args.cut_wait, count=args.count, publisher=args.publisher, db=db)
@@ -1380,7 +1959,10 @@ def main() -> None:
 
 
     if args.all or len(sys.argv) == 1:
-        run_pipeline(source=args.source, count=args.count, make_video=make_video_eff, publisher=args.publisher, theme=args.theme)
+        run_pipeline(
+            source=args.source, count=args.count, make_video=make_video_eff,
+            publisher=args.publisher, theme=args.theme, narrator_style=args.narrator_style,
+        )
         return
 
     try:
@@ -1389,7 +1971,7 @@ def main() -> None:
         if args.process:
             step_process(db, limit=args.count, publisher=args.publisher, theme=args.theme)
         if args.media:
-            step_media(db, limit=args.count, make_video=make_video_eff)
+            step_media(db, limit=args.count, make_video=make_video_eff, narrator_style=args.narrator_style)
         if args.dispatch:
             step_dispatch(db, platform=args.publisher, make_video=make_video_eff)
     finally:

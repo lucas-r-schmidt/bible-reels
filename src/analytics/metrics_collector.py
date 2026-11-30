@@ -126,7 +126,8 @@ def collect_buffer_metrics(db: DBManager | None = None) -> dict[str, Any]:
             sent_at = node.get("sentAt") or ""
             text = node.get("text") or ""
             text_snippet = text.splitlines()[0][:100] if text else ""
-            theme = infer_post_theme(text)
+            local_post_id, matched_theme = db.match_local_post_for_metric(sent_at, text_snippet)
+            theme = matched_theme or infer_post_theme(text)
             hour_br = parse_post_hour(sent_at)
 
             # Métricas estruturadas
@@ -134,9 +135,11 @@ def collect_buffer_metrics(db: DBManager | None = None) -> dict[str, Any]:
             likes = 0
             comments = 0
             shares = 0
+            saves = 0
             reach = 0
             eng_rate = 0.0
             watch_time = 0.0
+            avg_watch = 0.0
 
             raw_metrics = node.get("metrics") or []
             for m in raw_metrics:
@@ -152,6 +155,8 @@ def collect_buffer_metrics(db: DBManager | None = None) -> dict[str, Any]:
                     comments = int(val)
                 elif m_type == "shares" or "share" in m_name:
                     shares = int(val)
+                elif m_type == "saves" or "save" in m_name:
+                    saves = int(val)
                 elif m_type == "reach" or "reach" in m_name:
                     reach = int(val)
                 elif m_type == "engagementrate" or "eng. rate" in m_name:
@@ -159,8 +164,7 @@ def collect_buffer_metrics(db: DBManager | None = None) -> dict[str, Any]:
                 elif m_type == "totaltimewatched":
                     watch_time = float(val) * 60.0  # minutos para segundos
                 elif m_type == "averagetimewatched":
-                    if watch_time == 0:
-                        watch_time = float(val)
+                    avg_watch = float(val)
 
             db.upsert_post_metric(
                 buffer_post_id=post_id,
@@ -177,7 +181,10 @@ def collect_buffer_metrics(db: DBManager | None = None) -> dict[str, Any]:
                 reach=reach,
                 engagement_rate=eng_rate,
                 watch_time_sec=watch_time,
-                raw_metrics=json.dumps(raw_metrics, ensure_ascii=False)
+                raw_metrics=json.dumps(raw_metrics, ensure_ascii=False),
+                saves=saves,
+                avg_watch_sec=avg_watch,
+                local_post_id=local_post_id,
             )
             synced_count += 1
 
@@ -200,12 +207,14 @@ def print_analytics_report(summary: dict[str, Any]) -> None:
     print("\n" + "=" * 60)
     print("      PAINEL DE ANALYTICS & FEEDBACK LITÚRGICO")
     print("=" * 60)
-    print(f"Posts Sincronizados:  {totals.get('total_posts', 0)}")
-    print(f"Visualizações Totais: {totals.get('total_views', 0):,}")
-    print(f"Reações / Curtidas:   {totals.get('total_likes', 0):,}")
-    print(f"Comentários:          {totals.get('total_comments', 0):,}")
-    print(f"Compartilhamentos:    {totals.get('total_shares', 0):,}")
-    print(f"Taxa Média de Engaj.: {totals.get('avg_engagement_rate') or 0}%")
+    print(f"Posts Sincronizados:      {totals.get('total_posts', 0)}")
+    print(f"Visualizações Totais:     {totals.get('total_views', 0):,}")
+    print(f"Reações / Curtidas:       {totals.get('total_likes', 0):,}")
+    print(f"Comentários:              {totals.get('total_comments', 0):,}")
+    print(f"Compartilhamentos:        {totals.get('total_shares', 0):,}")
+    print(f"Salvamentos (Saves):      {totals.get('total_saves', 0):,}")
+    print(f"Tempo Médio Assistido:    {totals.get('avg_watch_sec') or 0}s")
+    print(f"Taxa Média de Engaj.:     {totals.get('avg_engagement_rate') or 0}%")
 
     print("\n--- Desempenho por Rede Social ---")
     for plat in summary.get("by_platform", []):
@@ -213,7 +222,12 @@ def print_analytics_report(summary: dict[str, Any]) -> None:
         p_posts = plat.get("posts_count", 0)
         p_views = plat.get("views", 0)
         p_likes = plat.get("likes", 0)
-        print(f"- {p_name:<10}: {p_posts} posts | {p_views} views | {p_likes} likes | Engaj.: {plat.get('avg_engagement_rate')}%")
+        p_saves = plat.get("saves", 0)
+        p_watch = plat.get("avg_watch_sec") or 0
+        print(
+            f"- {p_name:<10}: {p_posts} posts | {p_views} views | {p_likes} likes | "
+            f"{p_saves} saves | {p_watch}s méd. | Engaj.: {plat.get('avg_engagement_rate')}%"
+        )
 
     print("\n--- Ranking por Tema Litúrgico (Melhor Retenção) ---")
     for t in summary.get("themes", []):

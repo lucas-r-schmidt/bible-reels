@@ -1,0 +1,122 @@
+[
+  {
+    "id": "lutero_castelo_forte_01",
+    "author": "Martinho Lutero",
+    "work": "Castelo Forte (Baseado no Salmo 46)",
+    "niche": "gospel",
+    "slot_fit": ["midday", "morning"],
+    "theme": "castelo_forte",
+    "bible_ref": "Salmos 46:1-2",
+    "quote": "Deus é o nosso refúgio e fortaleza, socorro bem presente na angústia. Pelo que não temeremos, ainda que a terra se mude, e ainda que os montes se transportem para o meio dos mares.",
+    "classic_insight": "Em 1529, diante das maiores ameaças e incertezas de sua vida, Lutero compôs 'Castelo Forte' para lembrar: a nossa vitória não reside na força dos nossos braços, mas Naquele que venceu por nós.",
+    "hook_seed": "Em 1529, Lutero venceu o medo com isto"
+  },
+  {
+    "id": "lutero_castelo_forte_02",
+    "author": "Martinho Lutero",
+    "work": "Meditações sobre a Oração e a Fé",
+    "niche": "gospel",
+    "slot_fit": ["midday", "evening"],
+    "theme": "castelo_forte",
+    "bible_ref": "Salmos 46:10",
+    "quote": "Aquietai-vos, e sabei que eu sou Deus; serei exaltado entre os gentios; serei exaltado sobre a terra.",
+    "classic_insight": "Lutero ensinava: 'Orar não é convencer a Deus a fazer o que queremos, mas descansar no refúgio inabalável de saber que Ele governa todas as coisas quando tudo parece ruir.'",
+    "hook_seed": "Aquiete sua alma: Salmos 46:10"
+  },
+  {
+    "id": "lutero_castelo_forte_03",
+    "author": "Martinho Lutero",
+    "work": "Comentário aos Gálatas (1535)",
+    "niche": "gospel",
+    "slot_fit": ["midday", "morning"],
+    "theme": "castelo_forte",
+    "bible_ref": "Romanos 1:17",
+    "quote": "Porque nele se descobre a justiça de Deus de fé em fé, como está escrito: Mas o justo viverá pela fé.",
+    "classic_insight": "Quando a culpa e o cansaço baterem à sua porta, lembre-se: a paz com Deus não é comprada por obras humanas, mas recebida como graça viva pelo sacrifício de Cristo.",
+    "hook_seed": "O justo viverá da fé: Romanos 1:17"
+  },
+  {
+    "id": "spurgeon_fe_01",
+    "author": "Charles Spurgeon",
+    "work": "Manhã e Noite (1865)",
+    "niche": "gospel",
+    "slot_fit": ["morning", "midday"],
+    "theme": "fe",
+    "bible_ref": "Isaías 41:10",
+    "quote": "Não temas, porque eu sou contigo; não te assombres, porque eu sou teu Deus; eu te fortaleço, e te ajudo, e te sustento com a destra da minha justiça.",
+    "classic_insight": "Spurgeon escreveu: 'Não olhe para a tempestade ao seu redor. Olhe para a mão estendida de Deus que a controla. A graça dEle nunca chega atrasada; ela basta para cada minuto do dia de hoje.'",
+    "hook_seed": "Spurgeon ensina: não temas em Is 41"
+  },
+  {
+    "id": "spurgeon_ansiedade_02",
+    "author": "Charles Spurgeon",
+    "work": "O Livro de Cheques do Banco da Fé",
+    "niche": "gospel",
+    "slot_fit": ["midday", "evening"],
+    "theme": "ansiedade",
+    "bible_ref": "Filipenses 4:6-7",
+    "quote": "Não estejais inquietos por coisa alguma; antes as vossas petições sejam em tudo conhecidas diante de Deus pela oração e súplica, com ação de graças. E a paz de Deus guardará os vossos corações.",
+    "classic_insight": "A ansiedade não esvazia o dia de amanhã de suas tristezas; ela apenas esvazia o dia de hoje de suas forças. Entregue o fardo no altar de Deus agora.",
+    "hook_seed": "A ansiedade rouba suas forças hoje"
+  },
+  {
+    "id": "spurgeon_noite_03",
+    "author": "Charles Spurgeon",
+    "work": "Manhã e Noite (Devoções da Noite)",
+    "niche": "gospel",
+    "slot_fit": ["evening"],
+    "theme": "paz_noite",
+    "bible_ref": "Salmos 4:8",
+    "quote": "Em paz também me deitarei e dormirei, porque só tu, Senhor, me fazes habitar em segurança.",
+    "classic_insight": "Descanse sua cabeça no travesseiro com a certeza de que Aquele que guarda Israel não dorme nem tosqueneja. Ele cuidará de tudo enquanto você descansa.",
+    "hook_seed": "Durma em paz com o Salmo 4:8"
+  },
+  {
+    "id": "kempis_imitacao_01",
+    "author": "Tomás de Kempis",
+    "work": "A Imitação de Cristo (c. 1420)",
+    "niche": "catholic_and_gospel",
+    "slot_fit": ["midday", "evening"],
+    "theme": "paz_interior",
+    "bible_ref": "Mateus 11:28-29",
+    "quote": "Vinde a mim, todos os que estais cansados e oprimidos, e eu vos aliviarei. Tomai sobre vós o meu jugo, e aprendei de mim, que sou manso e humilde de coração; e encontrareis descanso para as vossas almas.",
+    "classic_insight": "Kempis nos lembra: 'Não busque a paz no louvor dos homens nem nas coisas passageiras do mundo. A verdadeira paz só floresce no silêncio do coração entregue totalmente a Jesus.'",
+    "hook_seed": "Kempis: o segredo da paz interior"
+  },
+  {
+    "id": "kempis_imitacao_02",
+    "author": "Tomás de Kempis",
+    "work": "A Imitação de Cristo (Livro II)",
+    "niche": "catholic_and_gospel",
+    "slot_fit": ["morning", "midday"],
+    "theme": "humildade",
+    "bible_ref": "Tiago 4:6",
+    "quote": "Deus resiste aos soberbos, mas dá graça aos humildes.",
+    "classic_insight": "Aquele que conhece a sua própria fragilidade não se abala com as críticas do mundo nem se envaidece com os aplausos; sua âncora está fincada unicamente na graça divina.",
+    "hook_seed": "A virtude que atrai a graça de Deus"
+  },
+  {
+    "id": "bunyan_peregrino_01",
+    "author": "John Bunyan",
+    "work": "O Peregrino (1678)",
+    "niche": "gospel",
+    "slot_fit": ["morning", "midday"],
+    "theme": "perseveranca",
+    "bible_ref": "Hebreus 12:1-2",
+    "quote": "Corramos com paciência a carreira que nos está proposta, olhando para Jesus, autor e consumador da fé.",
+    "classic_insight": "Bunyan escreveu na prisão: 'O caminho do peregrino tem colinas de dificuldade e vales de sombra, mas quem caminha com os olhos fixos em Cristo nunca será abandonado no caminho.'",
+    "hook_seed": "O conselho do Peregrino para sua jornada"
+  },
+  {
+    "id": "moody_oracao_01",
+    "author": "D. L. Moody",
+    "work": "O Poder da Oração Eficaz",
+    "niche": "gospel",
+    "slot_fit": ["midday", "morning"],
+    "theme": "oracao",
+    "bible_ref": "Jeremias 33:3",
+    "quote": "Clama a mim, e responder-te-ei, e anunciar-te-ei coisas grandes e firmes que não sabes.",
+    "classic_insight": "Moody afirmava: 'A oração não é superar a relutância de Deus, mas agarrar-se à Sua disposição de abençoar. Quem se ajoelha diante de Deus consegue ficar de pé diante de qualquer tempestade.'",
+    "hook_seed": "Moody: ajoelhe-se e vença a crise"
+  }
+]

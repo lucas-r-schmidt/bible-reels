@@ -772,14 +772,14 @@ def fetch_saint_images_from_wikimedia(saint_name: str, max_count: int = 5, targe
     without_prefix = re.sub(r"^(São|Santo|Santa|Beato|Beata)\s+", "", clean_name, flags=re.IGNORECASE).strip()
     headers = {"User-Agent": f"BibleReelsBot/1.0 ({os.getenv('ADMIN_EMAIL', 'https://github.com/biblereels')})"}
 
-    # Candidatos ordenados: prioriza títulos estritamente sacros para evitar cidades/municípios
+    # 1. Busca em Wikipedia em Português (prioriza nome completo antes da forma sem título)
     candidates_pt = [
+        clean_name,
+        f"{clean_name} (santo)",
+        f"{clean_name} (santa)",
         without_prefix,
         f"{without_prefix} (santo)",
         f"{without_prefix} (santa)",
-        f"{clean_name} (santo)",
-        f"{clean_name} (santa)",
-        clean_name,
     ]
 
     image_urls: list[str] = []
@@ -814,10 +814,11 @@ def fetch_saint_images_from_wikimedia(saint_name: str, max_count: int = 5, targe
                 if pid == "-1":
                     continue
 
-                # Ignora se for página de município, cidade ou desambiguação
+                # Ignora se for página de município, cidade ou desambiguação real
                 cats = [c.get("title", "").lower() for c in pdata.get("categories", [])]
-                cats_str = " ".join(cats)
-                if any(k in cats_str for k in ("município", "municípios", "cidades do", "distritos", "desambiguação")):
+                is_disambig = any(c in ("categoria:desambiguação", "categoria:desambiguações", "categoria:páginas de desambiguação") or "(desambiguação)" in c for c in cats) or "(desambiguação)" in pdata.get("title", "").lower()
+                is_geo = any(any(g in c for g in ("categoria:municípios", "categoria:cidades do", "categoria:distritos")) for c in cats)
+                if is_disambig or is_geo:
                     continue
 
                 orig_url = pdata.get("original", {}).get("source")
@@ -944,7 +945,12 @@ def fetch_saint_images_from_wikimedia(saint_name: str, max_count: int = 5, targe
 
 
 
-def get_saint_images(saint_name: str = "", count: int = 5, target_date: date | None = None) -> list[Path]:
+def get_saint_images(
+    saint_name: str = "",
+    count: int = 6,
+    target_date: date | None = None,
+    narrator_style: str = "classic",
+) -> list[Path]:
     """
     Localiza ou baixa uma lista de imagens sacras correspondentes ao santo informado.
     Garante que o nome do santo tenha precedência estrita sobre a data para evitar trocas indesejadas.
@@ -957,6 +963,29 @@ def get_saint_images(saint_name: str = "", count: int = 5, target_date: date | N
     if saint_name:
         clean_name = saint_name.split("(")[0].strip()
         slug = re.sub(r"[^a-z0-9]+", "_", clean_name.lower()).strip("_")
+
+        if narrator_style in ("mascot", "first_person"):
+            from src.collector.backgrounds import get_thematic_background
+            animated_3d_scenes = [
+                f"stylized 3D animated film aesthetic, Catholic {clean_name} in deep reverent prayer inside ancient stone sanctuary with warm golden rays",
+                f"stylized 3D animated film aesthetic, Catholic {clean_name} performing an act of charity and compassion helping humble people, warm sunlight",
+                f"stylized 3D animated film aesthetic, Catholic {clean_name} teaching sacred scripture surrounded by warm candlelight and awe-struck listeners",
+                f"stylized 3D animated film aesthetic, Catholic {clean_name} walking faithfully along an ancient sunlit stone pathway looking toward heaven",
+                f"stylized 3D animated film aesthetic, Catholic {clean_name} kneeling before glowing golden altar with floating incense and peaceful light",
+                f"stylized 3D animated film aesthetic, Catholic {clean_name} with radiant golden halo standing peacefully under dramatic celestial sky",
+            ]
+            for s_idx, s_prompt in enumerate(animated_3d_scenes[: min(6, count)], start=1):
+                ai_scene = get_thematic_background(
+                    s_prompt,
+                    reference=f"{slug}_3d_{s_idx}",
+                    slide_index=s_idx,
+                    narrator_style=narrator_style,
+                    ai_only=True,
+                )
+                if ai_scene and ai_scene.is_file() and ai_scene not in images:
+                    images.append(ai_scene)
+            if len(images) >= min(3, count):
+                return images
 
         # Procura arquivos numerados (ex: sao_francisco_de_assis_01.jpg, etc.)
         for ext in (".jpg", ".jpeg", ".png", ".webp"):
@@ -972,15 +1001,34 @@ def get_saint_images(saint_name: str = "", count: int = 5, target_date: date | N
                 if c.is_file() and c not in images:
                     images.append(c)
 
-        # Procura por correspondência parcial das palavras-chave
+        # Procura por correspondência estrita por tokens distintivos (evita colisão entre santos homônimos)
         if not images:
-            keywords = [w for w in slug.split("_") if len(w) >= 4 and w not in ("santo", "santa", "nossa", "senhora")]
+            import unicodedata
+
+            def _ascii_tokens(raw_text: str) -> list[str]:
+                norm = unicodedata.normalize("NFKD", raw_text).encode("ascii", "ignore").decode("ascii").lower()
+                return [t for t in re.split(r"[^a-z0-9]+", norm) if t]
+
+            stop_tokens = {
+                "sao", "santo", "santa", "sant", "beato", "beata", "nossa", "senhora",
+                "frei", "madre", "padre", "papa", "dom", "irma", "irmao",
+                "dos", "das", "del", "della", "de", "da", "do", "e",
+            }
+            target_tokens = [w for w in _ascii_tokens(clean_name) if len(w) >= 3 and w not in stop_tokens]
+            target_set = set(target_tokens)
             for p in sorted(SAINTS_IMAGES_DIR.iterdir()):
                 if p.is_file() and p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
-                    p_stem = p.stem.lower()
-                    if any(k in p_stem for k in keywords):
-                        if p not in images:
-                            images.append(p)
+                    stem_clean = re.sub(r"(?:_(?:ai|3d))?_\d+$", "", p.stem.lower())
+                    stem_tokens = {t for t in _ascii_tokens(stem_clean) if t not in stop_tokens}
+                    if not target_set or not stem_tokens:
+                        continue
+                    overlap = target_set & stem_tokens
+                    matched = (
+                        (len(target_set) <= 2 and target_set.issubset(stem_tokens))
+                        or (len(target_set) >= 3 and len(overlap) >= 2 and len(overlap) / len(target_set) >= 0.6)
+                    )
+                    if matched and p not in images:
+                        images.append(p)
 
         # Se não encontrar ou tiver menos que o count, busca e baixa da Wikipedia
         if len(images) < count:
@@ -989,7 +1037,7 @@ def get_saint_images(saint_name: str = "", count: int = 5, target_date: date | N
                 if f not in images:
                     images.append(f)
 
-        # Fallback de enriquecimento com IA / Arte Sacra para garantir sempre o total de imagens
+        # Fallback de enriquecimento com IA para garantir sempre o total de imagens
         if len(images) < count:
             from src.collector.backgrounds import get_thematic_background
             needed = count - len(images)
@@ -998,7 +1046,7 @@ def get_saint_images(saint_name: str = "", count: int = 5, target_date: date | N
                     f"Sacred classic Catholic oil painting of {clean_name}, glorious celestial light, "
                     f"baroque chiaroscuro style, golden halo, reverent peaceful altar ambiance, scene {fill_idx}"
                 )
-                ai_img = get_thematic_background(sacred_prompt, reference=f"{slug}_ai_{fill_idx}")
+                ai_img = get_thematic_background(sacred_prompt, reference=f"{slug}_ai_{fill_idx}", ai_only=True)
                 if ai_img and ai_img.is_file() and ai_img not in images:
                     images.append(ai_img)
 
