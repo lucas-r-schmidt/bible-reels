@@ -296,7 +296,28 @@ def step_media(
         hud_badge_for_video: str = ""
         hud_hook_for_video: str = post.get("hook_title") or ""
 
-        if source == "saint" or (source not in ("novena", "prayer", "psalm") and any(k in ref.lower() for k in ("santo", "santa", "são", "sao", "senhora"))):
+        if source in ("contemplative_prayer", "morning_prayer"):
+            from src.collector.backgrounds import get_thematic_background
+            from src.media_gen.tts import build_contemplative_prayer_narration
+            bg_img = get_thematic_background(
+                post.get("visual_prompt", ""),
+                reference=ref,
+                narrator_style="classic",
+                channel_niche=niche_val,
+            )
+            img_path = Path(bg_img)
+            vid_target = img_path
+            slides_for_video = [img_path]
+            raw_scenes_for_video = [img_path]
+            hud_badge_for_video = ""
+            hud_hook_for_video = ""
+            hook_title = post.get("hook_title") or ""
+            narration_text = build_contemplative_prayer_narration(
+                post["formatted_text"],
+                channel_niche=niche_val,
+                hook_title=hook_title,
+            )
+        elif source == "saint" or (source not in ("novena", "prayer", "psalm") and any(k in ref.lower() for k in ("santo", "santa", "são", "sao", "senhora"))):
             content_type = "saint"
             from src.media_gen.carousel_builder import generate_saint_carousel, build_saint_narration_text
             target_date = None
@@ -533,27 +554,6 @@ def step_media(
                 hook_title=hook_title,
                 concise=True,
                 narrator_style=eff_style,
-            )
-        elif source in ("contemplative_prayer", "morning_prayer"):
-            from src.collector.backgrounds import get_thematic_background
-            from src.media_gen.tts import build_contemplative_prayer_narration
-            bg_img = get_thematic_background(
-                post.get("visual_prompt", ""),
-                reference=ref,
-                narrator_style="classic",
-                channel_niche=niche_val,
-            )
-            img_path = Path(bg_img)
-            vid_target = img_path
-            slides_for_video = [img_path]
-            raw_scenes_for_video = [img_path]
-            hud_badge_for_video = ""
-            hud_hook_for_video = ""
-            hook_title = post.get("hook_title") or ""
-            narration_text = build_contemplative_prayer_narration(
-                post["formatted_text"],
-                channel_niche=niche_val,
-                hook_title=hook_title,
             )
         else:
             from src.collector.backgrounds import get_thematic_background
@@ -1460,14 +1460,15 @@ def run_contemplative_prayer_pipeline(
         ref_title = "Oração da Manhã com Deus" if niche_clean == "gospel" else "Oração da Manhã ao Senhor"
         ai_data = format_contemplative_morning_prayer(channel_niche=niche_clean, theme=theme, reference=ref_title)
 
-        cur = db.conn.cursor()
-        cur.execute(
-            """INSERT INTO verses (reference, text, theme, source)
-               VALUES (?, ?, ?, 'contemplative_prayer')""",
-            (ref_title, ai_data["prayer_body"], theme),
+        import hashlib
+        v_hash = hashlib.sha256(ai_data["prayer_body"].encode("utf-8")).hexdigest()
+        verse_id = db.insert_verse(
+            source="contemplative_prayer",
+            reference=ref_title,
+            text=ai_data["prayer_body"],
+            content_hash=v_hash,
+            translation="Devocional Matinal",
         )
-        verse_id = cur.lastrowid
-        db.conn.commit()
 
         post_id = db.insert_post(
             verse_id=verse_id,
