@@ -213,40 +213,70 @@ def _build_video_ffmpeg(
     subtitles_file: Path | None = None,
     theme: str = "",
     avatar_timeline: Path | None = None,
+    particles_overlay: Path | None = None,
+    i2v_clip: Path | None = None,
+    clean_canvas: bool = False,
 ) -> bool:
-    """Renderiza vídeo dinâmico com efeito Ken Burns, avatar opcional, legendas dinâmicas ASS e mixagem via FFmpeg CLI."""
+    """Renderiza vídeo dinâmico com efeito Ken Burns ou clipe I2V, avatar opcional, partículas VFX celestiais, legendas dinâmicas ASS e mixagem via FFmpeg CLI."""
     total_frames = max(24, int(dur * 24))
-    zoom_step = 0.10 / total_frames
+    # Zoom suave: mais sutil em clean_canvas para estilo contemplativo (1.00 -> 1.05)
+    max_zoom = 1.05 if clean_canvas else 1.10
+    zoom_delta = max_zoom - 1.0
+    zoom_step = zoom_delta / total_frames
 
-    # Ken Burns filter: zoom suave contínuo em direção ao centro + color grade litúrgico
-    base_video_filter = (
-        f"zoompan=z='min(zoom+{zoom_step:.6f},1.10)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
-        f"d=1:s=1080x1920:fps=24,eq=contrast=1.06:brightness=0.01:saturation=1.10"
-    )
+    has_i2v = bool(i2v_clip and Path(i2v_clip).is_file())
+    has_avatar = bool(avatar_timeline and Path(avatar_timeline).is_file()) and not clean_canvas
+    has_particles = bool(particles_overlay and Path(particles_overlay).is_file())
+
+    inputs: list[str] = []
+    filters: list[str] = []
+    next_idx = 0
+
+    if has_i2v:
+        # Loop contínuo do clipe I2V gerado via Wan 2.2 / LTX-Video
+        v_base_idx = next_idx
+        next_idx += 1
+        inputs.extend(["-stream_loop", "-1", "-t", str(dur), "-i", str(i2v_clip)])
+        filters.append(
+            f"[{v_base_idx}:v]fps=24,scale=1080:1920:flags=lanczos,eq=contrast=1.05:brightness=0.01:saturation=1.08[vbase]"
+        )
+    else:
+        v_base_idx = next_idx
+        next_idx += 1
+        inputs.extend(["-loop", "1", "-i", str(image_path)])
+        filters.append(
+            f"[{v_base_idx}:v]zoompan=z='min(zoom+{zoom_step:.6f},{max_zoom:.2f})':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+            f"d=1:s=1080x1920:fps=24,eq=contrast=1.06:brightness=0.01:saturation=1.10[vbase]"
+        )
+
+    v_cur = "[vbase]"
+
+    if has_particles:
+        vfx_idx = next_idx
+        next_idx += 1
+        inputs.extend(["-stream_loop", "-1", "-t", str(dur), "-i", str(particles_overlay)])
+        filters.append(
+            f"[{vfx_idx}:v]fps=24,scale=1080:1920,trim=duration={dur:.3f},setpts=PTS-STARTPTS,format=yuv420p[vfx]"
+        )
+        filters.append(f"{v_cur}[vfx]blend=all_mode=screen:all_opacity=0.36:shortest=1[vvfx]")
+        v_cur = "[vvfx]"
+
+    if has_avatar:
+        av_idx = next_idx
+        next_idx += 1
+        inputs.extend(["-f", "concat", "-safe", "0", "-i", str(avatar_timeline)])
+        filters.append(f"[{av_idx}:v]scale=220:220:flags=lanczos[av]")
+        filters.append(f"{v_cur}[av]overlay=48:1060:shortest=1[vav]")
+        v_cur = "[vav]"
 
     sub_filter = _format_subtitles_filter(subtitles_file)
-    has_avatar = bool(avatar_timeline and Path(avatar_timeline).is_file())
-    if has_avatar:
-        video_chain = (
-            f"[0:v]{base_video_filter}[vbase];"
-            f"[1:v]scale=220:220:flags=lanczos[av];"
-            f"[vbase][av]overlay=48:1060:shortest=1"
-        )
-        if sub_filter:
-            video_chain += f"[vov];[vov]{sub_filter}[vout]"
-        else:
-            video_chain += "[vout]"
+    if sub_filter:
+        filters.append(f"{v_cur}{sub_filter}[vout]")
     else:
-        video_chain = f"[0:v]{base_video_filter}"
-        if sub_filter:
-            video_chain += f",{sub_filter}"
-        video_chain += "[vout]"
+        filters.append(f"{v_cur}format=yuv420p[vout]")
 
-    inputs = ["-loop", "1", "-i", str(image_path)]
-    if has_avatar:
-        inputs.extend(["-f", "concat", "-safe", "0", "-i", str(avatar_timeline)])
-
-    audio_offset = 2 if has_avatar else 1
+    video_chain = ";".join(filters)
+    audio_offset = next_idx
     fade_start = max(1, dur - 2)
 
     try:
@@ -787,9 +817,12 @@ def generate_video_from_image(
     hud_hook: str = "",
     channel_niche: str | None = None,
     watermark_text: str | None = None,
+    clean_canvas: bool = False,
+    subtitle_style: str = "default",
 ) -> Path | None:
     """
-    Renderiza vídeo dinâmico 9:16 (1080x1920) com efeito Ken Burns e áudio mixado.
+    Renderiza vídeo dinâmico 9:16 (1080x1920) com efeito Ken Burns ou animação I2V e áudio mixado.
+    Suporta modo 'clean_canvas' (Oração Contemplativa da Manhã com canvas 100% desobstruído, sem HUD e com partículas VFX).
     Se o post possui carrossel com múltiplas cenas (scenes/ ou slide_*.png),
     gera um vídeo sequencial dinâmico que alterna as imagens e frases automaticamente!
     Garante que se narração foi solicitada, o vídeo não será publicado sem voz.
@@ -798,6 +831,9 @@ def generate_video_from_image(
     from src.media_gen.duration_policy import resolve_video_duration
 
     normalized_type = content_type or theme
+    is_contemplative = clean_canvas or (normalized_type in ("contemplative_prayer", "morning_prayer"))
+    eff_sub_style = "compact_prayer" if is_contemplative or subtitle_style == "compact_prayer" else subtitle_style
+
     default_dur = duration or VIDEO_DURATION_VERSE
     dur = resolve_video_duration(normalized_type, 0, duration or default_dur)
     # Nome previsível do arquivo de saída
@@ -815,7 +851,7 @@ def generate_video_from_image(
     from config.settings import AVATAR_PRESENTATION_MODE, ENABLE_FULL_SCENE_ANIMATION
     from src.media_gen.avatar_builder import resolve_narrator_style
     post_id_num = int(match_id.group(1)) if match_id else None
-    eff_style = resolve_narrator_style(
+    eff_style = "classic" if is_contemplative else resolve_narrator_style(
         narrator_style, post_id=post_id_num, reference=reference or str(image_path)
     )
 
@@ -826,8 +862,8 @@ def generate_video_from_image(
     if with_narration and narration_text:
         from config.settings import ENABLE_AUDIO_CTA, CTA_VERSE_TEXT
         text_to_narrate = narration_text.strip()
-        # Se CTA estiver ativo e o texto ainda não tiver chamada de encerramento
-        if ENABLE_AUDIO_CTA and CTA_VERSE_TEXT:
+        # Se CTA estiver ativo e o texto ainda não tiver chamada de encerramento (ignorado em clean_canvas / oração contemplativa)
+        if not is_contemplative and ENABLE_AUDIO_CTA and CTA_VERSE_TEXT:
             lower_end = text_to_narrate[-140:].lower()
             if not any(k in lower_end for k in ("compartilhe", "salve", "siga", "curta")):
                 from src.media_gen.tts import build_verse_narration_text
@@ -846,7 +882,7 @@ def generate_video_from_image(
         )
         log.info(f"Perfil de voz selecionado: {v_name} (rate={v_rate}, pitch={v_pitch}) para tema '{normalized_type}' [estilo={eff_style}]")
         tts_audio, ass_generated = generate_narration_with_subtitles(
-            text_to_narrate, tts_temp, ass_temp, voice=v_name, rate=v_rate, pitch=v_pitch
+            text_to_narrate, tts_temp, ass_temp, voice=v_name, rate=v_rate, pitch=v_pitch, subtitle_style=eff_sub_style
         )
         if ass_generated and not ass_subtitles:
             ass_subtitles = ass_generated
@@ -937,76 +973,113 @@ def generate_video_from_image(
         slides_to_use = [slides_to_use[i % len(slides_to_use)] for i in range(target_n)]
         log.info(f"Vídeo longo ({dur}s): ciclando cenas para {len(slides_to_use)} trocas de imagem.")
 
-    # 4. Renderiza com Motor Animado Tela Cheia (I2V + 2.5D + xfade + VFX + HUD) ou Fallback Ken Burns
+    # 4. Renderiza com Motor Animado Tela Cheia (I2V + 2.5D + xfade + VFX + HUD), Oração Contemplativa ou Fallback Ken Burns
     success = False
     hud_work_dir: Path | None = None
 
-    raw_scene_list: list[Path] = [Path(p) for p in (raw_scenes or []) if p and Path(p).is_file()]
-    if not raw_scene_list:
-        for c_dir in cand_dirs:
-            raw_sub = c_dir / "raw_scenes"
-            if raw_sub.is_dir():
-                found_raw = sorted(
-                    [s for s in raw_sub.iterdir() if s.is_file() and s.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")]
-                )
-                if found_raw:
-                    raw_scene_list = found_raw
-                    break
+    if is_contemplative:
+        log.info(
+            f"Renderizando vídeo em formato Oração Contemplativa da Manhã "
+            f"(Canvas 100% limpo, I2V/Ken Burns ultra-suave + Partículas celestiais)..."
+        )
+        i2v_clip: Path | None = None
+        from config.settings import ENABLE_AI_I2V
+        if ENABLE_AI_I2V:
+            try:
+                from src.media_gen.scene_animator import animate_image_hf_i2v
+                i2v_clip, _ = animate_image_hf_i2v(image_path, prompt_hint=reference or "peaceful Jesus prayer at dawn")
+            except Exception as e_i2v:
+                log.warning(f"I2V falhou ({e_i2v}). Seguindo com Ken Burns ultra-suave.")
+                i2v_clip = None
 
-    if ENABLE_FULL_SCENE_ANIMATION and raw_scene_list:
         try:
-            import math
-            from src.media_gen.image_builder import generate_hud_overlays
-            from src.media_gen.scene_animator import (
-                get_or_create_particles_overlay,
-                prepare_animated_scene_assets,
-            )
-
-            # Cicla cenas se o vídeo for longo para trocar de cena a cada ~11-13s (máx 7 trocas)
-            if len(raw_scene_list) > 1 and dur / len(raw_scene_list) > 16:
-                target_raw = min(7, math.ceil(dur / 12))
-                raw_scene_list = [raw_scene_list[i % len(raw_scene_list)] for i in range(target_raw)]
-            elif len(raw_scene_list) > 7:
-                raw_scene_list = raw_scene_list[:7]
-
-            scene_assets = prepare_animated_scene_assets(
-                raw_scene_list,
-                prompt_hint=reference or normalized_type or "",
-            )
+            from src.media_gen.scene_animator import get_or_create_particles_overlay
             particles_mp4 = get_or_create_particles_overlay()
-            hud_work_dir = OUTPUT_VIDEOS / f"{out_file.stem}_hud"
-            hud_ref = (reference or "").split("(")[0].strip() if normalized_type == "saint" else (reference or "")
-            hud_intro_p, hud_footer_p = generate_hud_overlays(
-                post_id=post_id_num or 0,
-                reference=hud_ref,
-                badge_text=hud_badge,
-                hook_title=hud_hook,
-                output_dir=hud_work_dir,
-                watermark_text=watermark_text,
-                channel_niche=channel_niche,
-            )
+        except Exception:
+            particles_mp4 = None
 
-            log.info(
-                f"Renderizando vídeo animado em tela cheia ({len(scene_assets)} cenas, "
-                f"xfade + partículas VFX + HUD separado)..."
-            )
-            success = _build_animated_scene_video_ffmpeg(
-                scene_assets=scene_assets,
-                out_file=out_file,
-                dur=dur,
-                tts_audio=tts_audio,
-                bg_music=bg_music,
-                subtitles_file=ass_subtitles,
-                theme=eff_theme,
-                avatar_timeline=avatar_timeline,
-                presentation_mode=presentation_mode,
-                particles_overlay=particles_mp4,
-                hud_intro=hud_intro_p,
-                hud_footer=hud_footer_p,
-            )
-        except Exception as exc_anim:
-            log.warning(f"Pipeline animado em tela cheia falhou ({exc_anim}). Usando fallback multi-cena.")
-            success = False
+        success = _build_video_ffmpeg(
+            image_path=image_path,
+            out_file=out_file,
+            dur=dur,
+            tts_audio=tts_audio,
+            bg_music=bg_music,
+            subtitles_file=ass_subtitles,
+            theme=eff_theme,
+            avatar_timeline=None,
+            particles_overlay=particles_mp4,
+            i2v_clip=i2v_clip,
+            clean_canvas=True,
+        )
+        if not success:
+            success = _build_video_moviepy(image_path, out_file, dur, tts_audio, bg_music)
+    else:
+        raw_scene_list: list[Path] = [Path(p) for p in (raw_scenes or []) if p and Path(p).is_file()]
+        if not raw_scene_list:
+            for c_dir in cand_dirs:
+                raw_sub = c_dir / "raw_scenes"
+                if raw_sub.is_dir():
+                    found_raw = sorted(
+                        [s for s in raw_sub.iterdir() if s.is_file() and s.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")]
+                    )
+                    if found_raw:
+                        raw_scene_list = found_raw
+                        break
+
+        if ENABLE_FULL_SCENE_ANIMATION and raw_scene_list:
+            try:
+                import math
+                from src.media_gen.image_builder import generate_hud_overlays
+                from src.media_gen.scene_animator import (
+                    get_or_create_particles_overlay,
+                    prepare_animated_scene_assets,
+                )
+
+                # Cicla cenas se o vídeo for longo para trocar de cena a cada ~11-13s (máx 7 trocas)
+                if len(raw_scene_list) > 1 and dur / len(raw_scene_list) > 16:
+                    target_raw = min(7, math.ceil(dur / 12))
+                    raw_scene_list = [raw_scene_list[i % len(raw_scene_list)] for i in range(target_raw)]
+                elif len(raw_scene_list) > 7:
+                    raw_scene_list = raw_scene_list[:7]
+
+                scene_assets = prepare_animated_scene_assets(
+                    raw_scene_list,
+                    prompt_hint=reference or normalized_type or "",
+                )
+                particles_mp4 = get_or_create_particles_overlay()
+                hud_work_dir = OUTPUT_VIDEOS / f"{out_file.stem}_hud"
+                hud_ref = (reference or "").split("(")[0].strip() if normalized_type == "saint" else (reference or "")
+                hud_intro_p, hud_footer_p = generate_hud_overlays(
+                    post_id=post_id_num or 0,
+                    reference=hud_ref,
+                    badge_text=hud_badge,
+                    hook_title=hud_hook,
+                    output_dir=hud_work_dir,
+                    watermark_text=watermark_text,
+                    channel_niche=channel_niche,
+                )
+
+                log.info(
+                    f"Renderizando vídeo animado em tela cheia ({len(scene_assets)} cenas, "
+                    f"xfade + partículas VFX + HUD separado)..."
+                )
+                success = _build_animated_scene_video_ffmpeg(
+                    scene_assets=scene_assets,
+                    out_file=out_file,
+                    dur=dur,
+                    tts_audio=tts_audio,
+                    bg_music=bg_music,
+                    subtitles_file=ass_subtitles,
+                    theme=eff_theme,
+                    avatar_timeline=avatar_timeline,
+                    presentation_mode=presentation_mode,
+                    particles_overlay=particles_mp4,
+                    hud_intro=hud_intro_p,
+                    hud_footer=hud_footer_p,
+                )
+            except Exception as exc_anim:
+                log.warning(f"Pipeline animado em tela cheia falhou ({exc_anim}). Usando fallback multi-cena.")
+                success = False
 
     if not success:
         if len(slides_to_use) > 1:

@@ -42,6 +42,10 @@ def select_voice_profile(
     style_norm = (narrator_style or "").strip().lower()
     is_gospel = (channel_niche or "").lower().strip() == "gospel"
 
+    # 0a. Oração contemplativa da manhã (cadência lenta, acolhedora e meditativa)
+    if source in ("contemplative_prayer", "morning_prayer"):
+        return "pt-BR-AntonioNeural", "-6%", "-2Hz"
+
     # 0. Modo mascote fixo (Mentor Davi no Gospel / Frei Lucas no Católico)
     if style_norm == "mascot":
         return ("pt-BR-AntonioNeural", "-4%", "-2Hz") if is_gospel else ("pt-BR-AntonioNeural", "-5%", "-2Hz")
@@ -474,12 +478,31 @@ def split_sentence_into_subtitles(text: str, max_words: int = 8, max_chars: int 
     return chunks
 
 
-def build_ass_file(sentences: list[tuple[float, float, str]], output_path: Path) -> Path | None:
+def build_ass_file(
+    sentences: list[tuple[float, float, str]],
+    output_path: Path,
+    subtitle_style: str = "default",
+) -> Path | None:
     """
     Gera arquivo de legendas no padrão ASS (Advanced SubStation Alpha)
-    com efeito dinâmico Karaoke e cores litúrgicas (Dourado ativo / Branco inativo).
+    com efeito dinâmico Karaoke. Suporta estilo 'default' (Dourado clássico) e
+    'compact_prayer' (Blocos curtos de 2-4 palavras, Amarelo vibrante, Itálico bold, MarginV=380).
     """
-    header = """[Script Info]
+    is_compact = subtitle_style == "compact_prayer"
+    style_name = "KaraokeCompact" if is_compact else "Karaoke"
+
+    if is_compact:
+        # Estilo Oração Contemplativa: Montserrat Itálico Bold, amarelo vibrante (&H0000EAFF),
+        # contorno forte (4.5), MarginV=380 (acima do rodapé e botões do Shorts/Reels)
+        style_line = "Style: KaraokeCompact,Montserrat,62,&H0000EAFF,&H00FFFFFF,&H00000000,&H80000000,-1,-1,0,0,100,100,0,0,1,4.5,2.0,2,80,80,380,1"
+        max_words = 4
+        max_chars = 24
+    else:
+        style_line = "Style: Karaoke,Montserrat,54,&H002FD4FF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,3.5,1.5,5,90,90,0,1"
+        max_words = 8
+        max_chars = 42
+
+    header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
 PlayResY: 1920
@@ -487,7 +510,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Karaoke,Montserrat,54,&H002FD4FF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,3.5,1.5,5,90,90,0,1
+{style_line}
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -497,7 +520,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         clean_s = text.strip()
         if not clean_s:
             continue
-        chunks = split_sentence_into_subtitles(clean_s, max_words=8, max_chars=42)
+        chunks = split_sentence_into_subtitles(clean_s, max_words=max_words, max_chars=max_chars)
         if not chunks:
             continue
 
@@ -521,14 +544,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
             k_parts = [f"{{\\k{cs}}}{w}" for w, cs in zip(chunk, w_cs_list)]
             k_text = " ".join(k_parts)
-            line = f"Dialogue: 0,{format_ass_time(c_start)},{format_ass_time(c_end)},Karaoke,,0,0,0,,{k_text}"
+            line = f"Dialogue: 0,{format_ass_time(c_start)},{format_ass_time(c_end)},{style_name},,0,0,0,,{k_text}"
             events.append(line)
             c_start = c_end
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     full_content = header + "\n".join(events) + "\n"
     output_path.write_text(full_content, encoding="utf-8")
-    log.info(f"Legendas ASS karaoke geradas: {output_path.name} ({len(events)} blocos de texto)")
+    log.info(f"Legendas ASS karaoke geradas: {output_path.name} ({len(events)} blocos de texto, estilo={subtitle_style})")
     return output_path
 
 
@@ -787,7 +810,8 @@ def generate_narration(
     voice: str = DEFAULT_VOICE,
     ass_output_path: Path | None = None,
     rate: str = "+0%",
-    pitch: str = "+0Hz"
+    pitch: str = "+0Hz",
+    subtitle_style: str = "default",
 ) -> Path | None:
     """
     Gera áudio da narração sincronizado e opcionalmente exporta arquivo de legendas ASS.
@@ -796,7 +820,7 @@ def generate_narration(
     if "[PAUSE" not in text:
         audio_res, sentences = _generate_narration_segment(text, output_path, voice, rate=rate, pitch=pitch)
         if audio_res and ass_output_path and sentences:
-            build_ass_file(sentences, ass_output_path)
+            build_ass_file(sentences, ass_output_path, subtitle_style=subtitle_style)
         return audio_res
 
     # Divide pelos marcadores de pausa (ex: [PAUSE:1.5] ou [PAUSE])
@@ -842,7 +866,7 @@ def generate_narration(
         if len(temp_files) == 1:
             temp_files[0][0].replace(output_path)
             if ass_output_path and all_sentences:
-                build_ass_file(all_sentences, ass_output_path)
+                build_ass_file(all_sentences, ass_output_path, subtitle_style=subtitle_style)
             return output_path
 
         # Mescla os segmentos com o silêncio calibrado via FFmpeg
@@ -871,14 +895,14 @@ def generate_narration(
         if res_ff.returncode == 0 and output_path.is_file():
             log.info(f"Narração com pausa solene ({len(temp_files)} segmentos) gerada: {output_path.name}")
             if ass_output_path and all_sentences:
-                build_ass_file(all_sentences, ass_output_path)
+                build_ass_file(all_sentences, ass_output_path, subtitle_style=subtitle_style)
             return output_path
         else:
             log.error(f"Erro ao concatenar segmentos com pausa no FFmpeg ({res_ff.stderr[:200]}). Usando fallback linear.")
             clean_text = re.sub(r"\[PAUSE(?::[\d.]+)?\]", ". ", text)
             linear_res, linear_s = _generate_narration_segment(clean_text, output_path, voice, rate=rate, pitch=pitch)
             if linear_res and ass_output_path and linear_s:
-                build_ass_file(linear_s, ass_output_path)
+                build_ass_file(linear_s, ass_output_path, subtitle_style=subtitle_style)
             return linear_res
     finally:
         for f_path, _ in temp_files:
@@ -894,10 +918,19 @@ def generate_narration_with_subtitles(
     output_ass_path: Path,
     voice: str = DEFAULT_VOICE,
     rate: str = "+0%",
-    pitch: str = "+0Hz"
+    pitch: str = "+0Hz",
+    subtitle_style: str = "default",
 ) -> tuple[Path | None, Path | None]:
     """Gera áudio neural e arquivo de legendas ASS karaoke sincronizadas."""
-    audio_res = generate_narration(text, output_audio_path, voice=voice, ass_output_path=output_ass_path, rate=rate, pitch=pitch)
+    audio_res = generate_narration(
+        text,
+        output_audio_path,
+        voice=voice,
+        ass_output_path=output_ass_path,
+        rate=rate,
+        pitch=pitch,
+        subtitle_style=subtitle_style,
+    )
     ass_res = output_ass_path if (output_ass_path and output_ass_path.is_file()) else None
     return audio_res, ass_res
 
@@ -1372,5 +1405,41 @@ def build_novena_narration_text(
         f"Que por intercessão de {clean_saint}, o Senhor atenda a sua prece. Escreva Amém e coloque o seu pedido de oração nos comentários. Compartilhe esta bênção."
     ])
 
+    full = " ".join(parts).strip()
+    return re.sub(r"\s+", " ", full)
+
+
+def build_contemplative_prayer_narration(
+    prayer_text: str,
+    channel_niche: str = "gospel",
+    hook_title: str = "",
+) -> str:
+    """
+    Constrói texto de narração contínua e contemplativa para a Oração da Manhã (estilo Shorts 2m30s):
+    - Sem saudações institucionais de canal ou interferências de mascote
+    - Começa diretamente em oração íntima em primeira pessoa
+    - Conclusão serena e sagrada sem chamadas faladas de redes sociais
+    """
+    is_gospel = (channel_niche or "").lower().strip() == "gospel"
+    clean_body = clean_text_for_speech(prayer_text).strip()
+    clean_body = re.sub(r"—\s*[^—]+$", "", clean_body).strip()
+    clean_body = re.sub(r"^(?:oração\s+da\s+manhã|comece\s+seu\s+dia\s+com\s+deus)\s*[:\-\.]*", "", clean_body, flags=re.IGNORECASE).strip()
+
+    closing = "Em nome de Jesus Cristo, amém." if is_gospel else "Em nome do Pai, do Filho e do Espírito Santo, amém."
+    if not re.search(r"\bam[ée]m\.?$", clean_body, flags=re.IGNORECASE):
+        if not clean_body.endswith((".", "!", "?")):
+            clean_body += "."
+        clean_body = f"{clean_body} [PAUSE:0.4] {closing}"
+
+    parts = []
+    if hook_title and hook_title.strip():
+        clean_h = clean_text_for_speech(hook_title).strip(' "\'“”«»')
+        if clean_h and not clean_body.lower().startswith(clean_h.lower()[:20]):
+            if not clean_h.endswith((".", "!", "?")):
+                clean_h += "."
+            parts.append(clean_h)
+            parts.append("[PAUSE:0.3]")
+
+    parts.append(clean_body)
     full = " ".join(parts).strip()
     return re.sub(r"\s+", " ", full)

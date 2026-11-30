@@ -1193,3 +1193,170 @@ Gere um JSON estrito com exatamente as seguintes chaves:
         "hashtags": tags,
         "visual_prompt": "Majestic mountain sunrise with ancient stone refuge, warm divine sun rays beaming through mist, cinematic 9:16 vertical view",
     }
+
+
+def format_contemplative_morning_prayer(
+    channel_niche: str = "gospel",
+    theme: str = "gratitude",
+    base_text: str | None = None,
+    reference: str | None = None,
+) -> dict:
+    """
+    Formata publicação de Oração Contemplativa da Manhã (estilo Shorts ~2m30s limpo, @PortalAlmaeLuz):
+    - Oração contínua em 1ª pessoa entre 280 e 340 palavras (~135s a 160s de fala neural pausada)
+    - Hook de alto impacto para YouTube Shorts e Reels ('COMECE SEU DIA COM DEUS | ...' ou 'ORAÇÃO DA MANHÃ | ...')
+    - Descrição com convite à paz + chamada de comentário ('Escreva Amém nos comentários')
+    - Visual prompt fotorrealista vertical de Jesus em oração ao amanhecer junto à água/montanha
+    """
+    is_gospel = (channel_niche or "").lower().strip() == "gospel"
+    closing_blessing = "Em nome de Jesus Cristo, amém." if is_gospel else "Em nome do Pai, do Filho e do Espírito Santo, amém."
+    ref_title = reference or ("Oração da Manhã com Deus" if is_gospel else "Oração da Manhã ao Senhor")
+
+    theme_hints = {
+        "gratitude": "gratidão pela vida, novo amanhecer, sabedoria nas decisões e paz para a família",
+        "protection": "proteção contra todo o mal, livramento divino no trabalho e no trânsito",
+        "guidance": "direção de Deus para os passos de hoje, clareza mental e superação da ansiedade",
+        "peace": "serenidade interior, cura de preocupações e certeza de que Deus cuida de tudo",
+    }
+    t_desc = theme_hints.get(theme.lower(), theme_hints["gratitude"])
+
+    default_hook = "COMECE SEU DIA COM DEUS | Ele Guiará Seus Passos"
+    default_prayer = (
+        "Senhor meu Deus e Pai amado, neste novo amanhecer eu me coloco humildemente em Tua presença santa. "
+        "Antes de qualquer compromisso, antes de qualquer preocupação ou decisão que eu precise tomar, eu Te entrego este dia por inteiro. "
+        "Agradeço pelo ar que respiro, pela noite de descanso que passou e pela oportunidade bendita de recomeçar sob a Tua graça. "
+        "Peço que o Teu Espírito vá à minha frente aplainando os caminhos, guardando a minha mente da ansiedade e trazendo paz ao meu coração. "
+        "Dá-me a sabedoria necessária para agir com mansidão e verdade em cada conversa, em cada desafio e no meu trabalho. "
+        "Estende as Tuas mãos protetoras sobre a minha família, abençoa a nossa casa, cuida da nossa saúde e guarda a nossa entrada e a nossa saída. "
+        "Que onde houver aflição, o Teu consolo reine; onde houver dúvida, a Tua luz brilhe; e onde houver cansaço, a Tua força me renove. "
+        "Eu não sei o que este dia trará por completo, mas sei em quem tenho crido e confio que os Teus planos para mim são de paz e esperança. "
+        "Caminha comigo, Senhor, guia cada um dos meus passos e faz da minha vida um instrumento do Teu amor. "
+        f"{closing_blessing}"
+    )
+
+    tags = ["oracaodamanha", "comeceseudia", "deus", "fe", "jesus", "deuscuidademim", "bomdiacomdeus", "shorts"]
+    if not is_gospel:
+        tags.extend(["oracaododia", "catolico", "devocional"])
+
+    default_caption = (
+        "Comece este novo dia na presença de Deus. 🙏\n\n"
+        "Antes de tomar decisões, enfrentar preocupações ou seguir o seu caminho, peça ao Senhor que vá à sua frente e guie cada passo.\n\n"
+        "Que Deus proteja a sua saída e o seu retorno, cuide da sua família, dê sabedoria às suas decisões e conduza você por caminhos seguros.\n\n"
+        "Se esta oração tocou o seu coração, escreva \"Amém\" nos comentários e compartilhe com quem você ama começar o dia em paz. 🙏✨\n\n"
+        + " ".join(f"#{t}" for t in tags)
+    )
+
+    default_vprompt = (
+        "A serene cinematic vertical portrait of Jesus kneeling in prayer on lush green grass beneath an ancient tree beside a calm lake at golden sunrise, "
+        "warm golden sun rays breaking through mountain silhouettes, soft morning mist, gentle glowing dust particles floating in the air, "
+        "photorealistic, calm emotional expression, 8k resolution, clean composition leaving lower space for captions, no text"
+    )
+
+    prompt = f"""Você é um mestre devocional cristão focado em orações contemplativas da manhã para YouTube Shorts e Instagram Reels (estilo Portal Alma e Luz).
+Crie uma oração matinal íntima, serena e profunda para iniciar o dia na presença de Deus.
+
+Nicho: {'Evangélico / Gospel (foco direto em Jesus e Deus Pai, sem elementos católicos)' if is_gospel else 'Católico (devoção profunda, entrega matinal)'}
+Foco temático: {t_desc}
+{f'Base inspiradora: {base_text}' if base_text else ''}
+
+Diretrizes estritas:
+1. 'prayer_body': Texto de oração CONTÍNUA em PRIMEIRA PESSOA ('Pai amado...', 'Senhor meu Deus...').
+   - Extensão obrigatória: entre 280 e 330 palavras (para atingir cerca de 2m30s em leitura devocional calma).
+   - Tom: Íntimo, sereno, acolhedor e cheio de fé. Entrega do dia, consagração das decisões, bênção para a casa e família, paz contra a pressa do mundo.
+   - Conclua obrigatoriamente com '{closing_blessing}'.
+   - NUNCA inclua saudações de canal ('graça e paz', 'paz e bem', 'olá irmãos'), NUNCA faça chamadas de redes sociais dentro da oração.
+2. 'hook_title': Título cativante para YouTube Shorts em caixa alta no padrão:
+   'COMECE SEU DIA COM DEUS | <Gancho curto de 3 a 5 palavras>' ou 'ORAÇÃO DA MANHÃ | <Gancho curto de 3 a 5 palavras>' (Ex: 'COMECE SEU DIA COM DEUS | Ele Guiará Seus Passos', 'ORAÇÃO DA MANHÃ | Paz e Proteção Para Sua Família').
+3. 'caption': Legenda completa para o post contendo:
+   - Parágrafo 1: Comece este novo dia na presença de Deus. 🙏 (1 a 2 linhas convidando para orar).
+   - Parágrafo 2: Breve trecho de bênção sobre a saída, a família e o trabalho.
+   - Parágrafo 3: Chamada para engajamento: 'Se esta oração tocou o seu coração, escreva "Amém" nos comentários e compartilhe com quem você ama começar o dia em paz. 🙏✨'
+   - Bloco de hashtags.
+4. 'hashtags': Lista de 8 a 10 hashtags estratégicas (ex: oracaodamanha, deus, fe, jesus, deuscuidademim, bomdiacomdeus, shorts).
+5. 'visual_prompt': Prompt fotográfico em inglês de altíssimo nível (9:16 vertical):
+   - 'A cinematic, peaceful photographic vertical portrait of Jesus kneeling in prayer on lush green grass beneath an ancient tree beside a serene lake at golden sunrise, warm golden sun rays breaking through mountain silhouettes, soft morning mist, gentle glowing dust particles floating in the air, highly realistic, calm emotional expression, 8k resolution, clean composition leaving lower space for captions, no text'.
+
+Responda exclusivamente JSON estrito:
+{{
+  "hook_title": "...",
+  "prayer_body": "...",
+  "caption": "...",
+  "hashtags": ["..."],
+  "visual_prompt": "..."
+}}"""
+
+    # 1. Tenta Gemini
+    try:
+        _configure_genai()
+        model = genai.GenerativeModel(GEMINI_MODEL)
+        res = model.generate_content(
+            prompt,
+            generation_config={"temperature": 0.6, "response_mime_type": "application/json"},
+            request_options={"timeout": 12.0}
+        )
+        data = json.loads(res.text.strip())
+        p_body = data.get("prayer_body", "").strip()
+        if p_body and len(p_body.split()) >= 150:
+            h_raw = data.get("hook_title", "")
+            h_final = h_raw.strip(' "\'“”«»') if h_raw else default_hook
+            if not any(k in h_final.upper() for k in ("COMECE SEU DIA", "ORAÇÃO DA MANHÃ")):
+                h_final = f"ORAÇÃO DA MANHÃ | {h_final}"[:55]
+            tags_clean = [t.lstrip("#").strip() for t in data.get("hashtags", []) if isinstance(t, str) and t.strip()]
+            return {
+                "hook_title": h_final,
+                "formatted_text": p_body,
+                "prayer_body": p_body,
+                "caption": data.get("caption", default_caption).strip(),
+                "hashtags": tags_clean or tags,
+                "visual_prompt": data.get("visual_prompt", default_vprompt),
+            }
+    except Exception as exc:
+        log.warning(f"Falha ao formatar oração contemplativa via Gemini ({exc}). Tentando Groq...")
+
+    # 2. Tenta Groq
+    try:
+        from config.settings import GROQ_API_KEY, GROQ_MODEL
+        if GROQ_API_KEY:
+            res_groq = requests.post(
+                "https://api.groq.com/openai/v1/chat/completions",
+                headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
+                json={
+                    "model": GROQ_MODEL or "llama-3.1-8b-instant",
+                    "messages": [
+                        {"role": "system", "content": "Responda exclusivamente JSON estrito."},
+                        {"role": "user", "content": prompt}
+                    ],
+                    "response_format": {"type": "json_object"},
+                    "temperature": 0.6
+                },
+                timeout=12
+            )
+            if res_groq.status_code == 200:
+                data = json.loads(res_groq.json()["choices"][0]["message"]["content"])
+                p_body = data.get("prayer_body", "").strip()
+                if p_body and len(p_body.split()) >= 150:
+                    h_raw = data.get("hook_title", "")
+                    h_final = h_raw.strip(' "\'“”«»') if h_raw else default_hook
+                    if not any(k in h_final.upper() for k in ("COMECE SEU DIA", "ORAÇÃO DA MANHÃ")):
+                        h_final = f"ORAÇÃO DA MANHÃ | {h_final}"[:55]
+                    tags_clean = [t.lstrip("#").strip() for t in data.get("hashtags", []) if isinstance(t, str) and t.strip()]
+                    return {
+                        "hook_title": h_final,
+                        "formatted_text": p_body,
+                        "prayer_body": p_body,
+                        "caption": data.get("caption", default_caption).strip(),
+                        "hashtags": tags_clean or tags,
+                        "visual_prompt": data.get("visual_prompt", default_vprompt),
+                    }
+    except Exception as exc:
+        log.warning(f"Falha ao formatar oração contemplativa via Groq ({exc}). Usando fallback...")
+
+    # Fallback estruturado
+    return {
+        "hook_title": default_hook,
+        "formatted_text": default_prayer,
+        "prayer_body": default_prayer,
+        "caption": default_caption,
+        "hashtags": tags,
+        "visual_prompt": default_vprompt,
+    }

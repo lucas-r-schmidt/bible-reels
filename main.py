@@ -534,6 +534,27 @@ def step_media(
                 concise=True,
                 narrator_style=eff_style,
             )
+        elif source in ("contemplative_prayer", "morning_prayer"):
+            from src.collector.backgrounds import get_thematic_background
+            from src.media_gen.tts import build_contemplative_prayer_narration
+            bg_img = get_thematic_background(
+                post.get("visual_prompt", ""),
+                reference=ref,
+                narrator_style="classic",
+                channel_niche=niche_val,
+            )
+            img_path = Path(bg_img)
+            vid_target = img_path
+            slides_for_video = [img_path]
+            raw_scenes_for_video = [img_path]
+            hud_badge_for_video = ""
+            hud_hook_for_video = ""
+            hook_title = post.get("hook_title") or ""
+            narration_text = build_contemplative_prayer_narration(
+                post["formatted_text"],
+                channel_niche=niche_val,
+                hook_title=hook_title,
+            )
         else:
             from src.collector.backgrounds import get_thematic_background
             bg_img = get_thematic_background(
@@ -602,6 +623,7 @@ def step_media(
 
         vid_path_str = ""
         if make_video:
+            is_clean = source in ("contemplative_prayer", "morning_prayer")
             vid_path = generate_video_from_image(
                 vid_target,
                 slides=slides_for_video,
@@ -613,6 +635,8 @@ def step_media(
                 hud_badge=hud_badge_for_video,
                 hud_hook=hud_hook_for_video,
                 channel_niche=niche_val,
+                clean_canvas=is_clean,
+                subtitle_style="compact_prayer" if is_clean else "default",
             )
             if vid_path:
                 vid_path_str = str(vid_path)
@@ -1419,6 +1443,60 @@ def run_gospel_pipeline(
         db.close()
 
 
+def run_contemplative_prayer_pipeline(
+    channel_niche: str = "gospel",
+    theme: str = "gratitude",
+    publisher: str = DEFAULT_PUBLISHER,
+    make_video: bool = True,
+    dispatch: bool = False,
+    target_date: date | None = None,
+) -> int | None:
+    """Executa o pipeline de Oração Contemplativa da Manhã (~2m30s, canvas limpo, @PortalAlmaeLuz style)."""
+    niche_clean = (channel_niche or "gospel").lower().strip()
+    log.info(f"=== [PIPELINE ORAÇÃO CONTEMPLATIVA] Nicho: {niche_clean.upper()} (Data: {target_date or date.today()}) ===")
+    from src.processor.ai_formatter import format_contemplative_morning_prayer
+    db = DBManager(DB_PATH)
+    try:
+        ref_title = "Oração da Manhã com Deus" if niche_clean == "gospel" else "Oração da Manhã ao Senhor"
+        ai_data = format_contemplative_morning_prayer(channel_niche=niche_clean, theme=theme, reference=ref_title)
+
+        cur = db.conn.cursor()
+        cur.execute(
+            """INSERT INTO verses (reference, text, theme, source)
+               VALUES (?, ?, ?, 'contemplative_prayer')""",
+            (ref_title, ai_data["prayer_body"], theme),
+        )
+        verse_id = cur.lastrowid
+        db.conn.commit()
+
+        post_id = db.insert_post(
+            verse_id=verse_id,
+            formatted_text=ai_data["formatted_text"],
+            hashtags=ai_data.get("hashtags", []),
+            visual_prompt=ai_data.get("visual_prompt", ""),
+            caption=ai_data.get("caption", ""),
+            hook_title=ai_data.get("hook_title", ""),
+            channel_niche=niche_clean,
+        )
+        target_platform = publisher or DEFAULT_PUBLISHER
+        db.enqueue(post_id, target_platform)
+
+        if make_video:
+            step_media(db, make_video=True, post_id=post_id, narrator_style="classic")
+
+        if dispatch:
+            log.info(f"Disparando Oração Contemplativa #{post_id} via {target_platform}...")
+            step_dispatch(db, platform=target_platform, limit=1, make_video=make_video, post_id=post_id)
+
+        log.info(f"✅ Pipeline Oração Contemplativa concluído: Post ID={post_id} ({ref_title})")
+        return post_id
+    except Exception as exc:
+        log.error(f"Erro no pipeline Oração Contemplativa ({niche_clean}): {exc}")
+        return None
+    finally:
+        db.close()
+
+
 def run_pipeline(
     source: str = "both",
     count: int = POSTS_PER_RUN,
@@ -1448,6 +1526,12 @@ def run_pipeline(
     elif source in ("prayer", "prayers", "oracao", "oracoes", "psalm", "salmo"):
         run_prayer_pipeline(
             source=source, publisher=publisher, make_video=make_video, dispatch=True, narrator_style=narrator_style
+        )
+        return
+    elif source in ("morning_prayer", "contemplative_prayer"):
+        target_niche = "gospel" if theme == "gospel" else "catholic"
+        run_contemplative_prayer_pipeline(
+            channel_niche=target_niche, publisher=publisher, make_video=make_video, dispatch=True, theme=theme
         )
         return
 
@@ -1656,7 +1740,8 @@ def main() -> None:
     parser.add_argument("--process", action="store_true", help="Executa apenas etapa de processamento IA")
     parser.add_argument("--media", action="store_true", help="Executa apenas renderização de mídia")
     parser.add_argument("--dispatch", action="store_true", help="Dispara itens da fila de publicação")
-    parser.add_argument("--source", choices=["bible", "quotes", "both", "saint", "gospel", "prayer", "psalm", "novena", "community"], default="both", help="Origem dos dados")
+    parser.add_argument("--source", choices=["bible", "quotes", "both", "saint", "gospel", "prayer", "psalm", "novena", "community", "morning_prayer", "contemplative_prayer"], default="both", help="Origem dos dados")
+    parser.add_argument("--morning-prayer", "--contemplative-prayer", action="store_true", help="Gera post de Oração Contemplativa da Manhã (~2m30s, canvas limpo, @PortalAlmaeLuz style)")
     parser.add_argument("--saint", action="store_true", help="Gera post completo do Santo do Dia (coleta, IA, arte e fila)")
     parser.add_argument("--novena", action="store_true", help="Gera post da Novena Litúrgica ativa (Dia 1 a 9)")
     parser.add_argument("--gospel", action="store_true", help="Gera post do Evangelho do Dia (liturgia diária oficial)")
@@ -1732,12 +1817,17 @@ def main() -> None:
 
         schedule.every().day.at(LIVE_SYNC_MORNING).do(_live_sync_gospel_job)
 
-        # 1. Agendamento das 06:30 (Manhã: Evangelho do Dia)
+        # 1. Agendamento das 06:30 (Manhã: Evangelho do Dia ou Oração Contemplativa da Manhã)
         def _morning_job():
-            is_sunday = (datetime.now().weekday() == 6)
+            weekday = datetime.now().weekday()
+            is_sunday = (weekday == 6)
+            is_contemplative_day = (weekday in (0, 2, 4))  # Seg (0), Qua (2), Sex (4)
             if is_sunday:
                 log.info("🌅 Especial de Domingo: Bênção da Semana e Consagração da Família")
                 run_pipeline(source="bible", count=daily_count, make_video=make_video_eff, publisher=args.publisher, dispatch_limit=daily_count, theme="sunday_blessing")
+            elif is_contemplative_day:
+                log.info("🌅 Matinal Oficial: Oração Contemplativa da Manhã (Canal Católico)...")
+                run_contemplative_prayer_pipeline(channel_niche="catholic", publisher=args.publisher, make_video=make_video_eff, dispatch=True)
             else:
                 log.info("🌅 Matinal Oficial: Evangelho do Dia (Liturgia Diária CNBB)")
                 run_pipeline(source="gospel", count=daily_count, make_video=make_video_eff, publisher=args.publisher, dispatch_limit=daily_count, theme="morning")
@@ -1824,10 +1914,16 @@ def main() -> None:
 
         schedule.every().day.at(STORY_TIME).do(_weekly_story_job)
 
-        # 4a. Agendamento Gospel das 06:00 (Café com Deus / Palavra Matinal)
+        # 4a. Agendamento Gospel das 06:00 (Café com Deus / Palavra Matinal ou Oração Contemplativa da Manhã)
         def _gospel_morning_job():
-            log.info(f"☀️ [{GOSPEL_MORNING}] Publicando Café com Deus (Canal Gospel)...")
-            run_gospel_pipeline(slot="morning", publisher=args.publisher, make_video=make_video_eff, dispatch=True)
+            weekday = datetime.now().weekday()
+            is_contemplative_day = (weekday in (0, 2, 4))  # Seg (0), Qua (2), Sex (4)
+            if is_contemplative_day:
+                log.info(f"☀️ [{GOSPEL_MORNING}] Publicando Oração Contemplativa da Manhã (Canal Gospel)...")
+                run_contemplative_prayer_pipeline(channel_niche="gospel", publisher=args.publisher, make_video=make_video_eff, dispatch=True)
+            else:
+                log.info(f"☀️ [{GOSPEL_MORNING}] Publicando Café com Deus (Canal Gospel)...")
+                run_gospel_pipeline(slot="morning", publisher=args.publisher, make_video=make_video_eff, dispatch=True)
 
         schedule.every().day.at(GOSPEL_MORNING).do(_gospel_morning_job)
 
@@ -1874,6 +1970,17 @@ def main() -> None:
         while True:
             schedule.run_pending()
             time.sleep(30)
+
+    if args.morning_prayer or args.source in ("morning_prayer", "contemplative_prayer"):
+        target_niche = args.niche if args.niche in ("catholic", "gospel") else "gospel"
+        run_contemplative_prayer_pipeline(
+            channel_niche=target_niche,
+            publisher=args.publisher,
+            make_video=make_video_eff,
+            dispatch=args.dispatch,
+            theme=args.theme if args.theme != "general" else "gratitude",
+        )
+        return
 
     if args.gospel_devotional or (args.niche == "gospel" and not args.daemon):
         slot = args.gospel_slot
