@@ -43,10 +43,21 @@ DEFAULT_HF_I2V_PROVIDERS: tuple[dict[str, str], ...] = (
         "endpoint": "/generate_video",
     },
     {
+        "name": "wan22_pro",
+        "host": "https://prashant-ai-ml-wan-2-2-pro-superb.hf.space",
+        "endpoint": "/generate_video",
+    },
+    {
         "name": "ltx_video_distilled",
         "host": "https://lightricks-ltx-video-distilled.hf.space",
         "endpoint": "/text_to_video",
     },
+)
+
+DEFAULT_I2V_NEGATIVE_PROMPT = (
+    "tongue, visible tongue, split tongue, forked tongue, open mouth distortion, weird teeth, "
+    "deformed muzzle, deformed face, extra limbs, extra fingers, blurry, low quality, chaotic, "
+    "deformed, watermark, text, letters, shaky camera, morphing, flickering"
 )
 
 CAMERA_MOTIONS: tuple[str, ...] = (
@@ -77,16 +88,38 @@ def _is_quota_or_rate_error(text: str, status_code: int = 0) -> bool:
     )
 
 
-def _prepare_portrait_upload_bytes(image_path: Path, target_w: int = 480, target_h: int = 832) -> bytes:
-    """Redimensiona imagem limpa para 9:16 compacto (divisível por 16) antes do upload I2V."""
+def _prepare_i2v_upload_bytes(
+    image_path: Path,
+    aspect_ratio: str = "9:16",
+    target_w: int | None = None,
+    target_h: int | None = None,
+) -> bytes:
+    """Redimensiona imagem limpa para 9:16 (480x832) ou 16:9 (832x480) divisível por 16 antes do upload I2V."""
     from PIL import ImageOps
+
+    ar_norm = (aspect_ratio or "9:16").strip().lower()
+    if target_w is None or target_h is None:
+        if ar_norm in ("16:9", "both"):
+            target_w, target_h = 832, 480
+        else:
+            target_w, target_h = 480, 832
 
     with Image.open(image_path) as im:
         rgb = im.convert("RGB")
-        fitted = ImageOps.fit(rgb, (target_w, target_h), method=Image.Resampling.LANCZOS, centering=(0.5, 0.36))
+        fitted = ImageOps.fit(rgb, (target_w, target_h), method=Image.Resampling.LANCZOS, centering=(0.5, 0.40))
         buf = io.BytesIO()
-        fitted.save(buf, format="JPEG", quality=90)
+        fitted.save(buf, format="JPEG", quality=92)
         return buf.getvalue()
+
+
+def _prepare_portrait_upload_bytes(image_path: Path, target_w: int = 480, target_h: int = 832) -> bytes:
+    return _prepare_i2v_upload_bytes(image_path, aspect_ratio="9:16", target_w=target_w, target_h=target_h)
+
+
+def _normalize_hf_file_url(url: str) -> str:
+    if "/g/gradio_api/file=" in url:
+        return url.replace("/g/gradio_api/file=", "/gradio_api/file=")
+    return url
 
 
 def _extract_video_url_from_gradio_output(payload: Any, host: str) -> str | None:
@@ -94,17 +127,16 @@ def _extract_video_url_from_gradio_output(payload: Any, host: str) -> str | None
     items = payload if isinstance(payload, list) else [payload]
     for item in items:
         if isinstance(item, dict):
-            # Formato Video component: {"video": {"url": ..., "path": ...}} ou {"url": ..., "path": ...}
             inner = item.get("video") if isinstance(item.get("video"), dict) else item
             url = inner.get("url")
             if isinstance(url, str) and url.startswith("http"):
-                return url
+                return _normalize_hf_file_url(url)
             path_val = inner.get("path")
             if isinstance(path_val, str) and path_val:
                 return f"{host.rstrip('/')}/gradio_api/file={path_val}"
         elif isinstance(item, str):
             if item.startswith("http"):
-                return item
+                return _normalize_hf_file_url(item)
             if item.endswith(".mp4") or "/tmp/gradio/" in item:
                 return f"{host.rstrip('/')}/gradio_api/file={item}"
     return None
@@ -115,24 +147,27 @@ def _build_gradio_i2v_payload(
     uploaded_path: str,
     motion_prompt: str,
     seed: int,
+    steps: int = 8,
+    quality: int = 7,
 ) -> list[Any]:
-    if provider_name == "wan22_lightning":
+    if provider_name in ("wan22_lightning", "wan22_pro"):
+        safe_mode = provider_name == "wan22_pro"
         return [
             {"path": uploaded_path, "meta": {"_type": "gradio.FileData"}},
             None,
             motion_prompt,
-            4,
-            "blurry, low quality, chaotic, deformed, watermark, text, letters, bad anatomy, shaky camera, extra limbs",
-            3.5,
+            steps,
+            DEFAULT_I2V_NEGATIVE_PROMPT,
+            5.0,
             1,
             1,
             seed,
             False,
-            5,
+            quality,
             "UniPCMultistep",
             3.0,
             16,
-            False,
+            safe_mode,
             True,
         ]
     # ltx_video_distilled (/text_to_video em modo image-to-video)
@@ -251,9 +286,9 @@ def _call_hf_gradio_space_i2v(
             log.warning(f"I2V [{name}] concluiu sem URL de vídeo.")
             return None, False
 
-        # 4. Baixa o MP4 gerado para cache local
-        dl_resp = requests.get(video_url, headers=headers, timeout=30)
-        if dl_resp.status_code == 200 and len(dl_resp.content) > 20000:
+        # 4. Baixa o MP4 gerado para cache local validando assinatura ftyp
+        dl_resp = requests.get(video_url, headers=headers, timeout=45)
+        if dl_resp.status_code == 200 and len(dl_resp.content) > 20000 and b"ftyp" in dl_resp.content[:64]:
             out_mp4.parent.mkdir(parents=True, exist_ok=True)
             tmp_mp4 = out_mp4.with_suffix(".tmp.mp4")
             tmp_mp4.write_bytes(dl_resp.content)
@@ -279,6 +314,8 @@ def animate_image_hf_i2v(
     timeout_sec: int | None = None,
     providers: tuple[dict[str, str], ...] = DEFAULT_HF_I2V_PROVIDERS,
     hf_token: str | None = None,
+    aspect_ratio: str = "9:16",
+    allow_anonymous_fallback: bool = False,
 ) -> tuple[Path | None, bool]:
     """
     Converte uma imagem limpa em clipe MP4 animado via HF ZeroGPU (com cache local).
@@ -296,11 +333,12 @@ def animate_image_hf_i2v(
         "high quality, stable faces, no text"
     )
     if prompt_hint:
-        motion_prompt = f"{prompt_hint.strip()[:120]}, {motion_prompt}"
+        motion_prompt = f"{prompt_hint.strip()[:160]}, {motion_prompt}"
 
-    # Chave de cache baseada no conteúdo real da imagem + prompt de movimento
+    ar_norm = "16:9" if (aspect_ratio or "").strip().lower() in ("16:9", "both") else "9:16"
+    # Chave de cache baseada no conteúdo real da imagem + orientação + prompt de movimento
     img_bytes_raw = Path(image_path).read_bytes()
-    h = hashlib.md5(img_bytes_raw + motion_prompt.encode("utf-8")).hexdigest()[:16]
+    h = hashlib.md5(img_bytes_raw + f"{ar_norm}|{motion_prompt}".encode("utf-8")).hexdigest()[:16]
     cached_mp4 = eff_cache / f"i2v_{h}.mp4"
     if cached_mp4.is_file() and cached_mp4.stat().st_size > 20000:
         log.info(f"I2V cache hit: {cached_mp4.name}")
@@ -311,30 +349,118 @@ def animate_image_hf_i2v(
     seed = int(h[:8], 16) % 2147483647
 
     try:
-        upload_bytes = _prepare_portrait_upload_bytes(Path(image_path))
+        upload_bytes = _prepare_i2v_upload_bytes(Path(image_path), aspect_ratio=ar_norm)
     except Exception as exc:
         log.warning(f"Falha ao preparar imagem para I2V ({exc}).")
         return None, False
 
+    token_attempts = [eff_token]
+    if allow_anonymous_fallback and eff_token:
+        token_attempts.append("")
+
     any_quota_error = False
-    for provider in providers:
-        mp4, quota_hit = _call_hf_gradio_space_i2v(
-            provider=provider,
-            image_bytes=upload_bytes,
-            motion_prompt=motion_prompt,
-            seed=seed,
-            out_mp4=cached_mp4,
-            timeout_sec=eff_timeout,
-            hf_token=eff_token,
-        )
-        if mp4 and mp4.is_file():
-            return mp4, False
-        if quota_hit:
-            any_quota_error = True
-            # Se um Space ZeroGPU estourou a cota da conta HF, outros Spaces ZeroGPU compartilham a mesma cota
-            break
+    for tok in token_attempts:
+        for provider in providers:
+            mp4, quota_hit = _call_hf_gradio_space_i2v(
+                provider=provider,
+                image_bytes=upload_bytes,
+                motion_prompt=motion_prompt,
+                seed=seed,
+                out_mp4=cached_mp4,
+                timeout_sec=eff_timeout,
+                hf_token=tok,
+            )
+            if mp4 and mp4.is_file():
+                return mp4, False
+            if quota_hit:
+                any_quota_error = True
+                break
 
     return None, any_quota_error
+
+
+def animate_image_gemini_omni(
+    image_path: Path,
+    motion_prompt: str,
+    duration_seconds: int = 5,
+    api_key: str | None = None,
+    cache_dir: Path | None = None,
+    resolution: str = "720p",
+    model_id: str = "gemini-omni-flash-preview",
+) -> Path | None:
+    """
+    Anima uma imagem 9:16 em clipe MP4 real com áudio ambiente nativo usando Gemini Omni Flash.
+    Retorna o Path do MP4 em cache ou None em caso de erro.
+    """
+    eff_key = (api_key or "").strip()
+    if not eff_key or not image_path or not Path(image_path).is_file():
+        return None
+
+    dur_sec = max(3, min(15, int(round(duration_seconds or 5))))
+    eff_cache = cache_dir or SCENES_VIDEO_CACHE_DIR
+    eff_cache.mkdir(parents=True, exist_ok=True)
+
+    img_bytes = Path(image_path).read_bytes()
+    h = hashlib.md5(img_bytes + f"{motion_prompt}|{dur_sec}|{resolution}|{model_id}".encode("utf-8")).hexdigest()[:16]
+    cached_mp4 = eff_cache / f"omni_{h}.mp4"
+    if cached_mp4.is_file() and cached_mp4.stat().st_size > 20000:
+        log.info(f"Gemini Omni cache hit: {cached_mp4.name}")
+        return cached_mp4
+
+    try:
+        from google import genai
+        from google.genai import types
+
+        client = genai.Client(api_key=eff_key, http_options=types.HttpOptions(timeout=300 * 1000))
+        uploaded = client.files.upload(file=str(image_path))
+        for _ in range(30):
+            state_name = getattr(getattr(uploaded, "state", None), "name", str(getattr(uploaded, "state", "")))
+            if state_name == "ACTIVE":
+                break
+            if state_name == "FAILED":
+                log.warning("Gemini Omni upload falhou (state=FAILED).")
+                return None
+            time.sleep(1.5)
+            uploaded = client.files.get(name=uploaded.name)
+
+        mime = getattr(uploaded, "mime_type", None) or "image/jpeg"
+        uri = getattr(uploaded, "uri", None)
+        if not uri:
+            return None
+
+        full_prompt = (motion_prompt or "").strip()
+        if "starting frame" not in full_prompt.lower():
+            full_prompt = f"{full_prompt}. Use this image as the starting frame."
+
+        interaction = client.interactions.create(
+            model=model_id,
+            input=[
+                {"type": "image", "uri": uri, "mime_type": mime},
+                {"type": "text", "text": full_prompt},
+            ],
+            response_format={
+                "type": "video",
+                "delivery": "uri",
+                "aspect_ratio": "9:16",
+                "duration": f"{dur_sec}s",
+                "resolution": resolution,
+            },
+        )
+        out_video = getattr(interaction, "output_video", None)
+        out_uri = getattr(out_video, "uri", None) if out_video else None
+        if not out_uri:
+            log.warning("Gemini Omni não retornou output_video.uri.")
+            return None
+
+        video_bytes = client.files.download(file=out_uri)
+        if isinstance(video_bytes, (bytes, bytearray)) and len(video_bytes) > 10000:
+            cached_mp4.write_bytes(bytes(video_bytes))
+            log.info(f"Cena animada via Gemini Omni Flash: {cached_mp4.name} ({dur_sec}s)")
+            return cached_mp4
+        return None
+    except Exception as exc:
+        log.warning(f"Falha ao animar cena via Gemini Omni Flash: {str(exc)[:220]}")
+        return None
 
 
 def get_or_create_particles_overlay(

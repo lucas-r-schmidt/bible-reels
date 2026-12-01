@@ -363,6 +363,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (viewName === "queue") loadQueue();
     if (viewName === "settings") { loadProfiles(); loadLogs(); }
     if (viewName === "calendar") renderCalendar();
+    if (viewName === "kids-studio") loadKidsProjects();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -730,7 +731,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <div class="card-thumb" style="${mediaThumbStyle}" data-click-open="${post.id}">
             <div class="card-top-badges">
               ${isVideo ? '<span class="badge badge-accent">🎥 Vídeo</span>' : '<span class="badge badge-neutral">🖼️ Imagem</span>'}
-              ${(post.channel_niche || 'catholic') === 'gospel' ? '<span class="badge" style="background:rgba(16,185,129,0.2);color:#34d399;border:1px solid rgba(16,185,129,0.4)">✝️ Gospel</span>' : '<span class="badge" style="background:rgba(59,130,246,0.2);color:#60a5fa;border:1px solid rgba(59,130,246,0.4)">🕊️ Católico</span>'}
+              ${(post.channel_niche || 'catholic') === 'kids' ? '<span class="badge" style="background:rgba(245,158,11,0.2);color:#fbbf24;border:1px solid rgba(245,158,11,0.45)">🐑 Kids</span>' : (post.channel_niche || 'catholic') === 'gospel' ? '<span class="badge" style="background:rgba(16,185,129,0.2);color:#34d399;border:1px solid rgba(16,185,129,0.4)">✝️ Gospel</span>' : '<span class="badge" style="background:rgba(59,130,246,0.2);color:#60a5fa;border:1px solid rgba(59,130,246,0.4)">🕊️ Católico</span>'}
               ${isPub ? '<span class="badge badge-success">✓ Publicado</span>' : '<span class="badge badge-warn">⏳ Pendente</span>'}
             </div>
             <p class="card-quote">“${escapeHtml(text)}”</p>
@@ -1750,6 +1751,164 @@ document.addEventListener("DOMContentLoaded", () => {
       e.preventDefault();
       searchInput?.focus();
     }
+  });
+
+  // ==================== ESTÚDIO MUSICAL KIDS ====================
+  let currentKidsProject = null;
+  let kidsPollTimer = null;
+
+  async function loadKidsProjects() {
+    const listEl = document.getElementById("kids-projects-list");
+    if (!listEl) return;
+    try {
+      const res = await fetch("/api/kids/projects");
+      const data = await res.json();
+      const projs = data.projects || [];
+      if (!projs.length) {
+        listEl.innerHTML = '<div class="muted-sm">Nenhum projeto criado ainda. Planeje o primeiro acima!</div>';
+        return;
+      }
+      listEl.innerHTML = projs.map(p => {
+        const cost = p.cost_estimate || {};
+        const vUrls = p.video_urls || {};
+        const links = Object.entries(vUrls).map(([k, u]) =>
+          `<a class="btn btn-sm btn-secondary" href="${u}" target="_blank">▶ ${k}</a>`
+        ).join(" ");
+        const resumeBtn = p.status === "paused_waiting_quota" || p.status === "draft"
+          ? `<button class="btn btn-sm btn-primary btn-kids-resume" data-slug="${p.slug}" data-usd="${cost.total_usd || 0}" data-brl="${cost.total_brl || 0}">Retomar / Gerar</button>`
+          : "";
+        return `
+          <div class="panel-card" style="padding: 14px; border: 1px solid var(--border);">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+              <div>
+                <strong>${p.script?.title || p.slug}</strong>
+                <div class="muted-sm">Modo: ${p.script?.input_mode || "-"} | Preset: ${p.preset_id} | Status: <strong>${p.status}</strong> | Cenas animadas: ${Object.keys(p.animated_clips || {}).length}/${p.script?.unique_scene_count || 0}</div>
+              </div>
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <span class="badge">$${Number(cost.total_usd || 0).toFixed(2)} (~R$ ${Number(cost.total_brl || 0).toFixed(2)})</span>
+                ${links}
+                ${resumeBtn}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      listEl.querySelectorAll(".btn-kids-resume").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const slug = btn.dataset.slug;
+          const usd = Number(btn.dataset.usd || 0);
+          const brl = Number(btn.dataset.brl || 0);
+          if (usd > 0 && !confirm(`Confirmar execução paga estimada em $${usd.toFixed(4)} (~R$ ${brl.toFixed(2)}) para '${slug}'?`)) return;
+          startKidsRender(slug, usd > 0);
+        });
+      });
+    } catch (e) {
+      listEl.innerHTML = `<div class="muted-sm">Erro ao carregar projetos: ${e.message}</div>`;
+    }
+  }
+
+  function showKidsReview(proj) {
+    currentKidsProject = proj;
+    const card = document.getElementById("kids-review-card");
+    if (!card) return;
+    card.style.display = "block";
+    document.getElementById("kids-review-slug").textContent = `Projeto: ${proj.slug} (${proj.script?.unique_scene_count || 0} cenas únicas)`;
+    const c = proj.cost_estimate || {};
+    document.getElementById("kids-cost-badge").textContent =
+      `Custo estimado: $${Number(c.total_usd || 0).toFixed(4)} (~R$ ${Number(c.total_brl || 0).toFixed(2)})`;
+    document.getElementById("kids-review-lyrics").value = proj.script?.lyrics_text || "";
+  }
+
+  async function startKidsRender(slug, confirmPaid, extraBody = {}) {
+    const prog = document.getElementById("kids-render-progress");
+    if (prog) prog.textContent = "Iniciando renderização...";
+    const res = await fetch("/api/kids/render", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        slug,
+        confirm_paid: confirmPaid,
+        on_quota_exhausted: document.getElementById("kids-quota-policy")?.value || "pause",
+        ...extraBody,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      showToast(data.error || "Falha ao iniciar render Kids", "error");
+      if (prog) prog.textContent = data.error || "Erro";
+      return;
+    }
+    if (kidsPollTimer) clearInterval(kidsPollTimer);
+    kidsPollTimer = setInterval(async () => {
+      try {
+        const sr = await fetch(`/api/kids/render/status?slug=${encodeURIComponent(slug)}`);
+        const st = await sr.json();
+        if (prog) prog.textContent = `Status: ${st.status} — ${st.message || ""}`;
+        if (st.status !== "running") {
+          clearInterval(kidsPollTimer);
+          kidsPollTimer = null;
+          loadKidsProjects();
+          showToast(st.status === "completed" ? "Clipe musical Kids pronto!" : `Render finalizado: ${st.status}`);
+        }
+      } catch {}
+    }, 3000);
+  }
+
+  document.getElementById("btn-kids-refresh")?.addEventListener("click", loadKidsProjects);
+
+  document.getElementById("btn-kids-draft")?.addEventListener("click", async () => {
+    const statusEl = document.getElementById("kids-draft-status");
+    const fileInput = document.getElementById("kids-audio-file");
+    let audioB64 = null;
+    let audioFilename = null;
+    if (fileInput?.files?.length) {
+      const f = fileInput.files[0];
+      audioFilename = f.name;
+      audioB64 = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.readAsDataURL(f);
+      });
+    }
+    if (statusEl) statusEl.textContent = "Planejando rascunho grátis...";
+    const res = await fetch("/api/kids/draft", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        input_mode: document.getElementById("kids-input-mode")?.value || "idea",
+        preset_id: document.getElementById("kids-preset")?.value || "hybrid_standard",
+        aspect_ratio: document.getElementById("kids-aspect")?.value || "both",
+        duration_target: Number(document.getElementById("kids-duration")?.value || 30),
+        content: document.getElementById("kids-input-text")?.value || "",
+        reference: document.getElementById("kids-input-ref")?.value || "",
+        characters: document.getElementById("kids-characters")?.value || "ovelhinha",
+        custom_lyrics: document.getElementById("kids-custom-lyrics")?.value || "",
+        audio_base64: audioB64,
+        audio_filename: audioFilename,
+      }),
+    });
+    const data = await res.json();
+    if (data.success && data.project) {
+      if (statusEl) statusEl.textContent = "Rascunho criado (custo $0.00)!";
+      showKidsReview(data.project);
+      loadKidsProjects();
+    } else {
+      if (statusEl) statusEl.textContent = data.error || "Erro ao criar rascunho";
+    }
+  });
+
+  document.getElementById("btn-kids-render")?.addEventListener("click", () => {
+    if (!currentKidsProject) return;
+    const c = currentKidsProject.cost_estimate || {};
+    const usd = Number(c.total_usd || 0);
+    const brl = Number(c.total_brl || 0);
+    if (usd > 0 && !confirm(`Autorizar geração com custo estimado de $${usd.toFixed(4)} (~R$ ${brl.toFixed(2)})?`)) return;
+    startKidsRender(currentKidsProject.slug, usd > 0, {
+      lyrics_text: document.getElementById("kids-review-lyrics")?.value || "",
+      preset_id: document.getElementById("kids-preset")?.value,
+      aspect_ratio: document.getElementById("kids-aspect")?.value,
+    });
   });
 
   // Init Calls

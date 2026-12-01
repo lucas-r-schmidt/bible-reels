@@ -43,6 +43,10 @@
           <span>Publicação</span>
           <span class="nav-pill warn" id="nav-count-queue">0</span>
         </button>
+        <button class="nav-btn" data-view="kids-studio">
+          <i data-lucide="music"></i>
+          <span>Estúdio Kids</span>
+        </button>
         <button class="nav-btn" data-view="settings">
           <i data-lucide="sliders-horizontal"></i>
           <span>Configurações</span>
@@ -407,6 +411,7 @@
             <button class="status-tab active" data-niche="all"><i data-lucide="layers"></i> Todos os Canais</button>
             <button class="status-tab" data-niche="catholic"><i data-lucide="cross"></i> Canal Católico</button>
             <button class="status-tab" data-niche="gospel"><i data-lucide="sun"></i> Canal Gospel / Evangélico</button>
+            <button class="status-tab" data-niche="kids"><i data-lucide="sparkles"></i> Bichinhos da Arca (Kids)</button>
           </div>
 
           <!-- Eixo 1: Tabs de Status -->
@@ -599,6 +604,137 @@
                 </tbody>
               </table>
             </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 7: ESTÚDIO MUSICAL KIDS ==================== -->
+        <section class="view" id="view-kids-studio" aria-label="Estúdio Musical Infantil">
+          <header class="view-header">
+            <div>
+              <h1>Estúdio Musical Infantil (Bichinhos da Arca)</h1>
+              <p class="view-sub">Crie clipes musicais 3D a partir de uma <strong>Ideia</strong>, <strong>Passagem Bíblica</strong> ou <strong>Música Pronta</strong>, com trava de custo e exportação Dual-Format (16:9 TV + 9:16 Celular).</p>
+            </div>
+            <button class="btn btn-secondary" id="btn-kids-refresh">
+              <i data-lucide="refresh-cw"></i>
+              <span>Atualizar Projetos</span>
+            </button>
+          </header>
+
+          <div class="panel-card" style="margin-bottom: 20px;">
+            <div class="panel-head">
+              <div>
+                <h3>1. Configurar Base do Clipe (Planejamento Grátis)</h3>
+                <p class="muted-sm">Nenhuma API paga é chamada ao planejar. Você revisa letra, cenas e custo exato antes de gerar.</p>
+              </div>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-top: 12px;">
+              <div>
+                <label class="field-label">Base de Entrada</label>
+                <select id="kids-input-mode" class="input">
+                  <option value="idea">Ideia Livre</option>
+                  <option value="passage">Passagem Bíblica</option>
+                  <option value="music">Música Pronta (MP3/WAV)</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label">Preset Híbrido</label>
+                <select id="kids-preset" class="input">
+                  <option value="hybrid_standard">Híbrido Padrão (Gemini Img + Lyria 3 + Wan 2.2)</option>
+                  <option value="hybrid_eco">Híbrido Econômico (FLUX Grátis + Lyria 3 + Wan 2.2)</option>
+                  <option value="free_upload">100% Grátis (Upload MP3 + FLUX + Wan 2.2)</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label">Formato de Saída</label>
+                <select id="kids-aspect" class="input">
+                  <option value="both">Dual-Format (16:9 TV + 9:16 Celular + Short)</option>
+                  <option value="16:9">16:9 Horizontal (YouTube TV)</option>
+                  <option value="9:16">9:16 Vertical (Shorts / Reels)</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label">Duração Alvo</label>
+                <select id="kids-duration" class="input">
+                  <option value="30">30s (Curto / Short — Lyria Clip $0.04)</option>
+                  <option value="60">60s (Médio — 8 cenas)</option>
+                  <option value="95">95s (Completo ~1m35s — Lyria Full $0.08)</option>
+                  <option value="120">120s (Longo ~2m00s — 10 cenas)</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px;">
+              <div>
+                <label class="field-label">Ideia ou Tema</label>
+                <input type="text" id="kids-input-text" class="input" placeholder="Ex: A ovelhinha Pipoca aprende a dividir os brinquedos" />
+              </div>
+              <div>
+                <label class="field-label">Referência Bíblica (opcional)</label>
+                <input type="text" id="kids-input-ref" class="input" placeholder="Ex: Lc 15,1-7 ou Dn 6,16-23" />
+              </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px;">
+              <div>
+                <label class="field-label">Personagens (ovelhinha, leaozinho, pombinha, jumentinho, peixinho)</label>
+                <input type="text" id="kids-characters" class="input" value="ovelhinha" />
+              </div>
+              <div id="kids-audio-upload-wrap">
+                <label class="field-label">Arquivo de Áudio (para modo Música Pronta)</label>
+                <input type="file" id="kids-audio-file" class="input" accept=".mp3,.wav,.m4a" />
+              </div>
+            </div>
+
+            <div style="margin-top: 14px;">
+              <label class="field-label">Letra Personalizada (opcional — se vazio, o roteirista cria)</label>
+              <textarea id="kids-custom-lyrics" class="input" rows="4" placeholder="[Verse]&#10;..."></textarea>
+            </div>
+
+            <div style="margin-top: 14px; display: flex; gap: 12px; align-items: center;">
+              <button class="btn btn-primary" id="btn-kids-draft">
+                <i data-lucide="sparkles"></i>
+                <span>Planejar Rascunho Grátis</span>
+              </button>
+              <span class="muted-sm" id="kids-draft-status"></span>
+            </div>
+          </div>
+
+          <div class="panel-card" id="kids-review-card" style="display: none; margin-bottom: 20px;">
+            <div class="panel-head">
+              <div>
+                <h3>2. Revisar Letra, Custo e Autorizar Render</h3>
+                <p class="muted-sm" id="kids-review-slug"></p>
+              </div>
+              <div id="kids-cost-badge" class="badge badge-accent" style="font-size: 14px; padding: 8px 14px;">Custo: $0.00</div>
+            </div>
+            <div style="margin-top: 12px;">
+              <label class="field-label">Letra Final (editável antes de cantar/renderizar)</label>
+              <textarea id="kids-review-lyrics" class="input" rows="8"></textarea>
+            </div>
+            <div style="margin-top: 12px; display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end;">
+              <div>
+                <label class="field-label">Se a cota grátis do Hugging Face ZeroGPU acabar no meio:</label>
+                <select id="kids-quota-policy" class="input">
+                  <option value="pause">Pausar projeto e retomar amanhã (100% desenho animado IA)</option>
+                  <option value="ken_burns">Finalizar na hora usando Ken Burns nas cenas restantes</option>
+                </select>
+              </div>
+              <button class="btn btn-primary" id="btn-kids-render">
+                <i data-lucide="play"></i>
+                <span>Autorizar Custo e Gerar Clipe</span>
+              </button>
+            </div>
+            <div id="kids-render-progress" class="muted-sm" style="margin-top: 12px;"></div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-head">
+              <div>
+                <h3>Projetos Salvos (Estúdio Kids)</h3>
+                <p class="muted-sm">Retome projetos pausados ou baixe os arquivos 16:9 / 9:16 / Short 30s.</p>
+              </div>
+            </div>
+            <div id="kids-projects-list" style="margin-top: 12px; display: grid; gap: 12px;"></div>
           </div>
         </section>
 

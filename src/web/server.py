@@ -68,6 +68,7 @@ from src.web.auth import (
 log = get_logger("web_server")
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 _ACTIVE_CUT_JOBS: dict[str, dict] = {}
+_ACTIVE_KIDS_JOBS: dict[str, dict[str, Any]] = {}
 
 
 def _regenerate_post_media(db: DBManager, post_id: int, include_images: bool = True) -> dict[str, Any]:
@@ -483,6 +484,8 @@ class BibleReelsHandler(SimpleHTTPRequestHandler):
                         where_clauses.append("COALESCE(p.channel_niche, 'catholic') = 'catholic'")
                     elif niche_filter in ("gospel", "evangelico"):
                         where_clauses.append("p.channel_niche = 'gospel'")
+                    elif niche_filter in ("kids", "infantil"):
+                        where_clauses.append("p.channel_niche = 'kids'")
 
                     if type_filter in ("scripture", "scriptures", "bible", "versiculo", "versiculos"):
                         where_clauses.append("v.source IN ('bible', 'bible_api', 'quotes', 'local_quotes')")
@@ -640,6 +643,47 @@ class BibleReelsHandler(SimpleHTTPRequestHandler):
             if path == "/api/analytics":
                 summary = db.get_analytics_summary()
                 self._send_json(summary)
+                return
+
+            if path == "/api/kids/projects":
+                from dataclasses import asdict
+                from src.story.musical_builder import list_musical_projects
+                from src.story.musical_preset import MUSICAL_PRESETS
+                projs = list_musical_projects(limit=30)
+                for p in projs:
+                    outs = p.get("outputs") or {}
+                    p["video_urls"] = {
+                        k: f"/media/videos/{Path(v).name}"
+                        for k, v in outs.items()
+                        if v and Path(v).is_file()
+                    }
+                    p["active_job"] = _ACTIVE_KIDS_JOBS.get(p.get("slug", ""))
+                self._send_json({
+                    "presets": {k: asdict(v) for k, v in MUSICAL_PRESETS.items()},
+                    "projects": projs,
+                })
+                return
+
+            if path == "/api/kids/render/status":
+                slug = params.get("slug", [""])[0]
+                job = _ACTIVE_KIDS_JOBS.get(slug)
+                if not job:
+                    try:
+                        from src.story.musical_builder import load_musical_project
+                        st = load_musical_project(slug)
+                        outs = st.get("outputs") or {}
+                        self._send_json({
+                            "slug": slug,
+                            "status": st.get("status"),
+                            "message": st.get("status"),
+                            "project": st,
+                            "video_urls": {k: f"/media/videos/{Path(v).name}" for k, v in outs.items() if v},
+                        })
+                        return
+                    except Exception:
+                        self._send_json({"error": "Projeto não encontrado"}, status=404)
+                        return
+                self._send_json(job)
                 return
 
             self._send_json({"error": "Endpoint não encontrado"}, status=404)
@@ -1105,6 +1149,130 @@ class BibleReelsHandler(SimpleHTTPRequestHandler):
                     })
                 else:
                     self._send_json({"success": False, "error": f"Falha ao gerar post para {source_kind}."}, status=500)
+                return
+
+            if path == "/api/kids/draft":
+                import base64
+                from config.settings import KIDS_PROJECTS_DIR
+                from src.story.musical_builder import create_musical_draft
+                input_mode = str(data.get("input_mode") or "idea").strip().lower()
+                content = str(data.get("content") or "").strip()
+                reference = str(data.get("reference") or "").strip()
+                custom_lyrics = str(data.get("custom_lyrics") or "").strip()
+                preset_id = str(data.get("preset_id") or "hybrid_standard").strip()
+                duration_target = int(data.get("duration_target") or 30)
+                aspect_ratio = str(data.get("aspect_ratio") or "both").strip()
+                characters = data.get("characters") or ["ovelhinha"]
+                if isinstance(characters, str):
+                    characters = [c.strip() for c in characters.split(",") if c.strip()]
+
+                audio_path = None
+                audio_b64 = data.get("audio_base64")
+                if audio_b64:
+                    if "," in str(audio_b64):
+                        audio_b64 = str(audio_b64).split(",", 1)[1]
+                    fname = Path(str(data.get("audio_filename") or "upload.mp3")).name
+                    tmp_dir = KIDS_PROJECTS_DIR / "_uploads"
+                    tmp_dir.mkdir(parents=True, exist_ok=True)
+                    audio_path = tmp_dir / fname
+                    audio_path.write_bytes(base64.b64decode(audio_b64))
+
+                draft = create_musical_draft(
+                    input_mode=input_mode,
+                    content=content,
+                    reference=reference,
+                    custom_audio_path=audio_path,
+                    custom_lyrics=custom_lyrics,
+                    preset_id=preset_id,
+                    duration_target=duration_target,
+                    aspect_ratio=aspect_ratio,
+                    characters=characters,
+                )
+                self._send_json({"success": True, "project": draft})
+                return
+
+            if path == "/api/kids/render":
+                from src.story.musical_builder import _save_state, load_musical_project, render_musical_episode
+                from src.story.musical_preset import estimate_episode_cost
+                from src.story.script_writer import validate_musical_script
+                slug = str(data.get("slug") or "").strip()
+                if not slug:
+                    self._send_json({"success": False, "error": "Slug obrigatório"}, status=400)
+                    return
+                st = load_musical_project(slug)
+                proj_dir = Path(st["project_dir"])
+                if data.get("lyrics_text") is not None:
+                    st["script"]["lyrics_text"] = str(data["lyrics_text"]).strip()
+                if data.get("music_style_prompt") is not None:
+                    st["script"]["music_style_prompt"] = str(data["music_style_prompt"]).strip()
+                if data.get("aspect_ratio"):
+                    st["script"]["aspect_ratio"] = str(data["aspect_ratio"]).strip()
+                    st["aspect_ratio"] = st["script"]["aspect_ratio"]
+                if data.get("preset_id"):
+                    st["preset_id"] = str(data["preset_id"]).strip()
+                sc_obj = validate_musical_script(st["script"])
+                st["script"] = sc_obj.to_dict()
+                st["cost_estimate"] = estimate_episode_cost(
+                    preset_id=st.get("preset_id", "hybrid_standard"),
+                    num_unique_scenes=sc_obj.unique_scene_count,
+                    duration_target=sc_obj.duration_target,
+                    has_custom_audio=bool(st.get("custom_audio_path")),
+                    cached_images_count=len([k for k, v in st.get("scene_images", {}).items() if Path(v).is_file()]),
+                    has_cached_music=bool(st.get("music_path") and Path(st["music_path"]).is_file()),
+                )
+                _save_state(proj_dir, st)
+
+                confirm_paid = bool(data.get("confirm_paid", False))
+                if st["cost_estimate"]["total_usd"] > 0 and not confirm_paid:
+                    self._send_json({
+                        "success": False,
+                        "error": f"Confirmação de custo obrigatória (${st['cost_estimate']['total_usd']:.4f}).",
+                    }, status=402)
+                    return
+
+                on_quota = str(data.get("on_quota_exhausted") or "pause").strip()
+                _ACTIVE_KIDS_JOBS[slug] = {
+                    "slug": slug,
+                    "status": "running",
+                    "message": "Iniciando Estúdio Kids...",
+                    "video_urls": {},
+                }
+
+                def _bg_kids() -> None:
+                    def _cb(msg: str, cur_st: dict[str, Any]) -> None:
+                        _ACTIVE_KIDS_JOBS[slug] = {
+                            "slug": slug,
+                            "status": "running",
+                            "message": msg,
+                            "animated_count": len(cur_st.get("animated_clips") or {}),
+                            "unique_scenes": cur_st["script"].get("unique_scene_count", 0),
+                            "video_urls": {},
+                        }
+                    try:
+                        res_st = render_musical_episode(
+                            slug,
+                            confirm_paid=confirm_paid,
+                            on_quota_exhausted=on_quota,
+                            progress_cb=_cb,
+                        )
+                        outs = res_st.get("outputs") or {}
+                        _ACTIVE_KIDS_JOBS[slug] = {
+                            "slug": slug,
+                            "status": res_st.get("status", "completed"),
+                            "message": "Concluído!" if res_st.get("status") == "completed" else "Pausado aguardando cota HF ZeroGPU.",
+                            "project": res_st,
+                            "video_urls": {k: f"/media/videos/{Path(v).name}" for k, v in outs.items() if v},
+                        }
+                    except Exception as exc:
+                        _ACTIVE_KIDS_JOBS[slug] = {
+                            "slug": slug,
+                            "status": "error",
+                            "message": str(exc),
+                            "video_urls": {},
+                        }
+
+                threading.Thread(target=_bg_kids, daemon=True).start()
+                self._send_json({"success": True, "slug": slug, "status": "running"})
                 return
 
             if path == "/api/actions/story":

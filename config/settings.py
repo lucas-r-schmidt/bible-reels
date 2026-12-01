@@ -104,3 +104,10 @@ STORY_IMAGE_PROVIDER: str = os.getenv("STORY_IMAGE_PROVIDER", "cloudflare").stri
 STORY_MAX_SCENES: int = int(os.getenv("STORY_MAX_SCENES", "6"))
 STORY_SECONDS_PER_SCENE: int = int(os.getenv("STORY_SECONDS_PER_SCENE", "8"))
 STORY_JESUS_POLICY: str = os.getenv("STORY_JESUS_POLICY", "hybrid").strip().lower()
+GEMINI_KIDS_API_KEY: str = os.getenv("GEMINI_KIDS_API_KEY", "").strip()
+
+# Estúdio Musical Infantil (Presets Híbridos com trava de custo)
+KIDS_DEFAULT_PRESET: str = os.getenv("KIDS_DEFAULT_PRESET", "hybrid_standard").strip().lower()
+ALLOW_PAID_VIDEO_API: bool = os.getenv("ALLOW_PAID_VIDEO_API", "false").lower() in ("true", "1", "yes")
+KIDS_PROJECTS_DIR: Path = ROOT_DIR / "data" / "kids_projects"
+USD_TO_BRL_ESTIMATE: float = float(os.getenv("USD_TO_BRL_ESTIMATE", "5.80"))

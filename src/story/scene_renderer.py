@@ -11,6 +11,7 @@ import base64
 import hashlib
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from PIL import Image, ImageDraw
 import requests
@@ -18,6 +19,7 @@ import requests
 from config.settings import (
     CLOUDFLARE_ACCOUNT_ID,
     CLOUDFLARE_API_TOKEN,
+    GEMINI_API_KEY,
     HUGGINGFACE_API_TOKEN,
     ROOT_DIR,
     STORY_JESUS_POLICY,
@@ -47,6 +49,19 @@ STYLE_PRESETS: dict[str, str] = {
         "vertical 9:16 portrait composition, centered subject with sky headroom, "
         "no text, no speech bubbles, no watermark"
     ),
+    "3d_kids": (
+        "cute 3D animated children's film style, Pixar-inspired adorable animals and characters, "
+        "big expressive friendly eyes, soft rounded shapes, vibrant saturated cheerful colors, "
+        "bright blue sky, turquoise water, lush green nature, warm joyful studio lighting, "
+        "whimsical kid-safe biblical world, vertical 9:16 portrait composition, "
+        "centered subject with sky headroom, no text, no speech bubbles, no watermark"
+    ),
+    "3d_kids_calm": (
+        "cute 3D animated bedtime storybook style, soft pastel twilight and warm golden lantern glow, "
+        "peaceful cozy atmosphere, gentle rounded characters with sleepy serene expressions, "
+        "low-stimulation soothing palette, vertical 9:16 portrait composition, "
+        "centered subject with sky headroom, no text, no speech bubbles, no watermark"
+    ),
     "historical_realistic": (
         "cinematic historical archaeological reconstruction artwork, natural museum-grade lighting, "
         "authentic 1st-century Near East stone wood and textile textures, "
@@ -65,10 +80,11 @@ _MOOD_PALETTES: dict[str, tuple[tuple[int, int, int], tuple[int, int, int], tupl
 
 
 def build_scene_prompt(
-    scene: StoryScene,
+    scene: StoryScene | Any,
     style: str = STORY_STYLE,
     place: dict[str, Any] | None = None,
     jesus_policy: str | None = None,
+    aspect_ratio: str = "9:16",
 ) -> tuple[str, list[str]]:
     """Combina descrição da cena + ficha de personagens + sanitização anti-anacronismo + estilo."""
     char_enriched = apply_character_consistency(
@@ -79,6 +95,15 @@ def build_scene_prompt(
     )
     sanitized, removed = sanitize_historical_prompt(char_enriched, place=place)
     preset = STYLE_PRESETS.get((style or STORY_STYLE).strip().lower(), STYLE_PRESETS["2d_storybook"])
+    ar_norm = (aspect_ratio or "9:16").strip().lower()
+    if ar_norm in ("16:9", "both"):
+        preset = preset.replace(
+            "vertical 9:16 portrait composition, centered subject with sky headroom",
+            "horizontal 16:9 widescreen cinematic framing, main subject strictly centered in the middle third (center-safe for vertical crop) with generous sky headroom",
+        ).replace(
+            "vertical 9:16 portrait composition",
+            "horizontal 16:9 widescreen cinematic framing, main subject centered in middle third",
+        )
     return f"{sanitized}, {preset}", removed
 
 
@@ -191,6 +216,79 @@ def _try_huggingface_flux(prompt: str, out_file: Path, prov_file: Path) -> tuple
         return False, f"Erro de conexão Hugging Face: {exc}"
 
 
+def _try_gemini_image(
+    prompt: str,
+    out_file: Path,
+    prov_file: Path,
+    api_key: str | None = None,
+    aspect_ratio: str = "9:16",
+) -> tuple[bool, str | None]:
+    eff_key = (api_key or GEMINI_API_KEY or "").strip()
+    if not eff_key:
+        return False, "GEMINI_API_KEY não configurada"
+    eff_ar = "16:9" if (aspect_ratio or "").strip().lower() in ("16:9", "both") else "9:16"
+    try:
+        from google import genai
+        from google.genai import types
+
+        client = genai.Client(api_key=eff_key)
+        model_id = "gemini-3.1-flash-lite-image"
+        response = client.models.generate_content(
+            model=model_id,
+            contents=prompt[:2048],
+            config=types.GenerateContentConfig(
+                response_modalities=["IMAGE"],
+                image_config=types.ImageConfig(aspect_ratio=eff_ar),
+            ),
+        )
+        for part in getattr(response, "parts", None) or []:
+            inline = getattr(part, "inline_data", None)
+            if inline and getattr(inline, "data", None):
+                img_bytes = inline.data
+                if isinstance(img_bytes, str):
+                    img_bytes = base64.b64decode(img_bytes)
+                if len(img_bytes) > 500:
+                    out_file.parent.mkdir(parents=True, exist_ok=True)
+                    out_file.write_bytes(img_bytes)
+                    record_image_provenance(
+                        out_file,
+                        provider="gemini_image",
+                        source_url=f"https://generativelanguage.googleapis.com/{model_id}",
+                        author=f"AI Generated ({model_id})",
+                        license_name="Google Gemini API Terms",
+                        commercial_use=True,
+                        provenance_file=prov_file,
+                    )
+                    return True, None
+        return False, "Gemini Image retornou resposta sem bytes de imagem"
+    except Exception as exc:
+        return False, f"Erro Gemini Image: {str(exc)[:220]}"
+
+
+def _try_pollinations_flux(prompt: str, out_file: Path, prov_file: Path) -> tuple[bool, str | None]:
+    encoded = quote(prompt[:1000], safe="")
+    url = f"https://image.pollinations.ai/prompt/{encoded}?width=768&height=1344&model=flux&nologo=true"
+    try:
+        resp = requests.get(url, timeout=60)
+        ctype = (resp.headers.get("content-type") or "").lower()
+        if resp.status_code == 200 and "image" in ctype and len(resp.content) > 1000:
+            out_file.parent.mkdir(parents=True, exist_ok=True)
+            out_file.write_bytes(resp.content)
+            record_image_provenance(
+                out_file,
+                provider="pollinations_flux",
+                source_url="https://image.pollinations.ai",
+                author="AI Generated (Pollinations FLUX)",
+                license_name="FLUX / Pollinations.ai Terms",
+                commercial_use=True,
+                provenance_file=prov_file,
+            )
+            return True, None
+        return False, f"Pollinations HTTP {resp.status_code} ({ctype}): {resp.text[:180]}"
+    except Exception as exc:
+        return False, f"Erro de conexão Pollinations: {exc}"
+
+
 def render_scene_image(
     prompt: str,
     cache_key: str,
@@ -199,26 +297,39 @@ def render_scene_image(
     allow_placeholder_fallback: bool = True,
     mood: str = "calmo",
     scene_number: int = 1,
+    gemini_api_key: str | None = None,
+    aspect_ratio: str = "9:16",
+    image_provider: str = "auto",
 ) -> tuple[Path, str]:
     """
     Gera ou recupera do cache a ilustração de uma cena.
-    Retorna `(caminho_arquivo, nome_provedor)` onde nome_provedor pode ser:
-    'cache', 'cloudflare_workers_ai', 'huggingface_inference' ou 'local_placeholder'.
-    Placeholders nunca são gravados/lidos como cache real de cena.
+    Retorna `(caminho_arquivo, nome_provedor)`.
+    `image_provider`: 'auto' | 'gemini_lite' | 'cloudflare_flux' (nunca chama Gemini pago em 'cloudflare_flux').
     """
     target_dir = cache_dir or DEFAULT_STORY_CACHE_DIR
     target_dir.mkdir(parents=True, exist_ok=True)
     prov_file = target_dir / "PROVENANCE.jsonl"
 
-    digest = hashlib.md5(f"{cache_key}_{prompt}".encode("utf-8")).hexdigest()[:16]
+    eff_ar = "16:9" if (aspect_ratio or "").strip().lower() in ("16:9", "both") else "9:16"
+    digest = hashlib.md5(f"{cache_key}_{eff_ar}_{prompt}".encode("utf-8")).hexdigest()[:16]
     cached_jpg = target_dir / f"scene_{scene_number:02d}_{digest}.jpg"
     placeholder_png = target_dir / f"placeholder_{scene_number:02d}_{digest}.png"
 
     if cached_jpg.is_file() and cached_jpg.stat().st_size > 10000:
         return cached_jpg, "cache"
 
+    pref = (image_provider or "auto").strip().lower()
     errors: list[str] = []
     if allow_network:
+        if pref == "gemini_lite":
+            ok_gm, gm_err = _try_gemini_image(prompt, cached_jpg, prov_file, api_key=gemini_api_key, aspect_ratio=eff_ar)
+            if ok_gm:
+                log.info(f"Cena {scene_number} gerada via Gemini Image ({eff_ar}): {cached_jpg.name}")
+                return cached_jpg, "gemini_image"
+            if gm_err:
+                log.warning(f"Cena {scene_number}: {gm_err}")
+                errors.append(gm_err)
+
         ok_cf, cf_err = _try_cloudflare_flux(prompt, cached_jpg, prov_file)
         if ok_cf:
             log.info(f"Cena {scene_number} gerada via Cloudflare FLUX.1-schnell: {cached_jpg.name}")
@@ -226,6 +337,23 @@ def render_scene_image(
         if cf_err:
             log.warning(f"Cena {scene_number}: {cf_err}")
             errors.append(cf_err)
+
+        if pref == "auto":
+            ok_gm, gm_err = _try_gemini_image(prompt, cached_jpg, prov_file, api_key=gemini_api_key, aspect_ratio=eff_ar)
+            if ok_gm:
+                log.info(f"Cena {scene_number} gerada via Gemini Image ({eff_ar}): {cached_jpg.name}")
+                return cached_jpg, "gemini_image"
+            if gm_err:
+                log.warning(f"Cena {scene_number}: {gm_err}")
+                errors.append(gm_err)
+
+        ok_pl, pl_err = _try_pollinations_flux(prompt, cached_jpg, prov_file)
+        if ok_pl:
+            log.info(f"Cena {scene_number} gerada via Pollinations FLUX: {cached_jpg.name}")
+            return cached_jpg, "pollinations_flux"
+        if pl_err:
+            log.warning(f"Cena {scene_number}: {pl_err}")
+            errors.append(pl_err)
 
         ok_hf, hf_err = _try_huggingface_flux(prompt, cached_jpg, prov_file)
         if ok_hf:

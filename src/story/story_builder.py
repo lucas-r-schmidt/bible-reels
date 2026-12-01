@@ -18,13 +18,14 @@ from typing import Any
 from PIL import Image, ImageDraw
 import textwrap
 
-from config.settings import CANVAS_HEIGHT, CANVAS_WIDTH, FONTS_PATH, STORY_JESUS_POLICY
+from config.settings import ALLOW_PAID_VIDEO_API, CANVAS_HEIGHT, CANVAS_WIDTH, FONTS_PATH, GEMINI_API_KEY, GEMINI_KIDS_API_KEY, STORY_JESUS_POLICY
 from src.media_gen.image_builder import _get_font
-from src.media_gen.scene_animator import CAMERA_MOTIONS, get_or_create_particles_overlay
+from src.media_gen.scene_animator import CAMERA_MOTIONS, animate_image_gemini_omni, animate_image_hf_i2v, get_or_create_particles_overlay
 from src.media_gen.tts import (
     _generate_narration_segment,
     _get_audio_duration_seconds,
     format_ass_time,
+    select_voice_profile,
     split_sentence_into_subtitles,
 )
 from src.media_gen.video_builder import _build_audio_ducking_filter, select_audio_track
@@ -37,12 +38,20 @@ from src.utils.logger import get_logger
 log = get_logger(__name__)
 
 
-def build_story_ass_subtitles(sentences: list[tuple[float, float, str]], output_path: Path) -> Path:
+def build_story_ass_subtitles(
+    sentences: list[tuple[float, float, str]],
+    output_path: Path,
+    is_kids: bool = False,
+) -> Path:
     """
     Gera legendas ASS Karaoke posicionadas no terço inferior seguro (Alignment=2, MarginV=480)
     para manter a arte central desimpedida e não colidir com o rodapé nem UI de Reels/TikTok.
     """
-    header = """[Script Info]
+    font_size = 54 if is_kids else 48
+    max_words = 5 if is_kids else 7
+    max_chars = 28 if is_kids else 38
+    margin_v = 540 if is_kids else 480
+    header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
 PlayResY: 1920
@@ -50,7 +59,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: StoryKaraoke,Montserrat,48,&H002FD4FF,&H00FFFFFF,&H00080C14,&H80000000,-1,0,0,0,100,100,0,0,1,3.5,1.5,2,85,85,480,1
+Style: StoryKaraoke,Montserrat,{font_size},&H002FD4FF,&H00FFFFFF,&H00080C14,&H80000000,-1,0,0,0,100,100,0,0,1,3.5,1.5,2,85,85,{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -60,7 +69,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         clean_s = (text or "").strip()
         if not clean_s:
             continue
-        chunks = split_sentence_into_subtitles(clean_s, max_words=7, max_chars=38)
+        chunks = split_sentence_into_subtitles(clean_s, max_words=max_words, max_chars=max_chars)
         if not chunks:
             continue
 
@@ -150,6 +159,7 @@ def _generate_story_narration_per_scene(
     rate: str = "-3%",
     pitch: str = "-1Hz",
     inter_scene_pause: float = 0.45,
+    is_kids: bool = False,
 ) -> tuple[Path, Path, list[float]]:
     """Gera áudio TTS cena a cena garantindo sincronia exata entre voz, legendas e corte de imagem."""
     work_dir.mkdir(parents=True, exist_ok=True)
@@ -188,7 +198,7 @@ def _generate_story_narration_per_scene(
             raise RuntimeError("Falha ao concatenar narração das cenas via FFmpeg.")
 
         ass_path = work_dir / "story_subtitles.ass"
-        build_story_ass_subtitles(all_sentences, ass_path)
+        build_story_ass_subtitles(all_sentences, ass_path, is_kids=is_kids)
         return master_mp3, ass_path, scene_durations
     finally:
         for seg_p, _ in temp_segments:
@@ -206,6 +216,7 @@ def _generate_story_hud_overlays(
     output_dir: Path | None = None,
     channel_niche: str | None = None,
     watermark_text: str | None = None,
+    kids_format: str | None = None,
 ) -> tuple[Path, Path]:
     """Cria camadas RGBA transparentes de abertura e rodapé limpo (aviso de IA fica na legenda do post)."""
     if output_dir is None:
@@ -222,7 +233,17 @@ def _generate_story_hud_overlays(
         if alpha > 0:
             idraw.line([(0, y), (width, y)], fill=(8, 12, 22, alpha))
 
-    badge_text = "COMO ERA NA BÍBLIA" if mode == "place" else "HISTÓRIA BÍBLICA"
+    niche_norm = (channel_niche or "").strip().lower()
+    fmt_norm = (kids_format or "pov_animal").strip().lower()
+    if niche_norm == "kids":
+        if fmt_norm == "calm_sleep":
+            badge_text = "HORA DE DORMIR • KIDS"
+        elif fmt_norm == "quiz_mystery":
+            badge_text = "DESAFIO BÍBLICO KIDS"
+        else:
+            badge_text = "BICHINHOS DA ARCA"
+    else:
+        badge_text = "COMO ERA NA BÍBLIA" if mode == "place" else "HISTÓRIA BÍBLICA"
     badge_text = re.sub(r"[^\w\sÁÉÍÓÚÂÊÔÃÕÇáéíóúâêôãõç•\-]", "", badge_text).strip()
     f_badge = _get_font(size=25, bold=True)
     bbox = f_badge.getbbox(badge_text)
@@ -276,6 +297,19 @@ def _generate_story_hud_overlays(
     return hud_intro_path, hud_footer_path
 
 
+def _has_audio_stream(video_path: Path) -> bool:
+    try:
+        res = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(video_path)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        return res.returncode == 0 and "audio" in (res.stdout or "").lower()
+    except Exception:
+        return False
+
+
 def render_story_video_ffmpeg(
     scene_images: list[Path],
     scene_durations: list[float],
@@ -287,6 +321,7 @@ def render_story_video_ffmpeg(
     bg_music: Path | None = None,
     particles_overlay: Path | None = None,
     theme: str = "gospel",
+    scene_videos: list[Path | None] | None = None,
 ) -> bool:
     """Renderiza o vídeo animado sincronizando cada corte de cena com sua respectiva narração."""
     n = len(scene_images)
@@ -300,9 +335,20 @@ def render_story_video_ffmpeg(
 
     inputs: list[str] = []
     filters: list[str] = []
+    sfx_audio_segments: list[tuple[int, float]] = []
 
     for i, img_p in enumerate(scene_images):
         seg_dur = float(scene_durations[i]) + (xfade if i < n - 1 else 0.0)
+        vid_p = scene_videos[i] if (scene_videos and i < len(scene_videos)) else None
+        if vid_p and Path(vid_p).is_file() and Path(vid_p).stat().st_size > 10000:
+            inputs.extend(["-stream_loop", "-1", "-t", f"{seg_dur:.3f}", "-i", str(vid_p)])
+            filters.append(
+                f"[{i}:v]fps={fps},scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
+                f"eq=contrast=1.03:brightness=0.01:saturation=1.08,"
+                f"trim=duration={seg_dur:.3f},setpts=PTS-STARTPTS,format=yuv420p,settb=AVTB[v{i}]"
+            )
+            continue
+
         frames_seg = max(24, int(math.ceil(seg_dur * fps)) + 4)
         motion = CAMERA_MOTIONS[i % len(CAMERA_MOTIONS)]
         p_expr = f"min(on/{frames_seg},1)"
@@ -391,8 +437,37 @@ def render_story_video_ffmpeg(
         inputs.extend(["-i", str(bg_music)])
         fade_start = max(1.0, total_dur - 2.0)
         filters.append(_build_audio_ducking_filter(vocal_idx=tts_idx, bg_idx=bg_idx, fade_start=fade_start, theme=theme))
+        a_cur = "[aout]"
     else:
         filters.append(f"[{tts_idx}:a]volume=1.0,loudnorm=I=-14:TP=-1.5:LRA=11[aout]")
+        a_cur = "[aout]"
+
+    if sfx_audio_segments:
+        sfx_labels: list[str] = []
+        t_offset = 0.0
+        for idx_pos in range(n):
+            dur_s = float(scene_durations[idx_pos])
+            match = [seg for seg in sfx_audio_segments if seg[0] == idx_pos]
+            if match:
+                delay_ms = int(round(t_offset * 1000))
+                lbl = f"[sfx{idx_pos}]"
+                filters.append(
+                    f"[{idx_pos}:a]atrim=0:{dur_s:.3f},asetpts=PTS-STARTPTS,volume=0.14,"
+                    f"adelay={delay_ms}|{delay_ms},aresample=44100,aformat=channel_layouts=stereo{lbl}"
+                )
+                sfx_labels.append(lbl)
+            t_offset += dur_s
+        if sfx_labels:
+            filters.append(f"{a_cur}aresample=44100,aformat=channel_layouts=stereo[amain]")
+            all_mix = "[amain]" + "".join(sfx_labels)
+            filters.append(
+                f"{all_mix}amix=inputs={1 + len(sfx_labels)}:duration=first:dropout_transition=0:normalize=0[aout_sfx]"
+            )
+            map_audio = "[aout_sfx]"
+        else:
+            map_audio = a_cur
+    else:
+        map_audio = a_cur
 
     out_file.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
@@ -400,7 +475,7 @@ def render_story_video_ffmpeg(
         *inputs,
         "-filter_complex", ";".join(filters),
         "-map", map_video,
-        "-map", "[aout]",
+        "-map", map_audio,
         "-c:v", "libx264", "-preset", "fast", "-crf", "23", "-r", str(fps), "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "192k",
         "-t", f"{total_dur:.3f}",
@@ -424,6 +499,8 @@ def build_story_video(
     cache_dir: Path | None = None,
     channel_niche: str | None = None,
     watermark_text: str | None = None,
+    kids_format: str | None = None,
+    allow_paid_video_api: bool = False,
 ) -> dict[str, Any]:
     """Executa geração completa (ilustrações -> contact sheet -> voz/ASS -> vídeo MP4 -> metadata)."""
     out_dir = Path(output_dir)
@@ -437,6 +514,7 @@ def build_story_video(
     scene_prompts: list[str] = []
 
     eff_policy = jesus_policy or STORY_JESUS_POLICY
+    eff_gemini_key = (GEMINI_KIDS_API_KEY or GEMINI_API_KEY) if (channel_niche or "").strip().lower() == "kids" else GEMINI_API_KEY
     for scene in script.scenes:
         place = get_place(scene.location) or infer_place_for_passage(script.reference, scene.narration)
         prompt, removed = build_scene_prompt(
@@ -457,6 +535,7 @@ def build_story_video(
             allow_placeholder_fallback=allow_placeholder_fallback,
             mood=scene.mood,
             scene_number=scene.n,
+            gemini_api_key=eff_gemini_key,
         )
         scene_images.append(img_path)
         scene_providers.append(provider)
@@ -468,8 +547,28 @@ def build_story_video(
         labels=labels,
     )
 
+    niche_norm = (channel_niche or "").strip().lower()
+    is_kids = niche_norm == "kids"
+    fmt_norm = (kids_format or "pov_animal").strip().lower()
+    if is_kids:
+        v_name, v_rate, v_pitch = select_voice_profile(
+            source=fmt_norm,
+            narrator_style=fmt_norm,
+            channel_niche="kids",
+        )
+        pause_sec = 0.85 if fmt_norm == "calm_sleep" else 0.45
+    else:
+        v_name, v_rate, v_pitch = "pt-BR-AntonioNeural", "-3%", "-1Hz"
+        pause_sec = 0.45
+
     tts_mp3, ass_path, scene_durations = _generate_story_narration_per_scene(
-        script.scenes, work_dir=work_dir
+        script.scenes,
+        work_dir=work_dir,
+        voice=v_name,
+        rate=v_rate,
+        pitch=v_pitch,
+        inter_scene_pause=pause_sec,
+        is_kids=is_kids,
     )
     hud_intro, hud_footer = _generate_story_hud_overlays(
         title=script.title,
@@ -479,11 +578,53 @@ def build_story_video(
         output_dir=work_dir,
         channel_niche=channel_niche,
         watermark_text=watermark_text,
+        kids_format=kids_format,
     )
 
     particles = get_or_create_particles_overlay() if enable_particles else None
-    bg_music = select_audio_track("gospel")
+    if is_kids:
+        audio_theme = "kids_calm" if fmt_norm == "calm_sleep" else "kids_story"
+    else:
+        audio_theme = "gospel"
+    bg_music = select_audio_track(audio_theme)
     video_path = out_dir / f"{slug}.mp4"
+
+    scene_videos: list[Path | None] = []
+    if is_kids and allow_network_images:
+        quota_exhausted = False
+        for idx, (sc, img_p, sc_dur) in enumerate(zip(script.scenes, scene_images, scene_durations)):
+            if fmt_norm == "calm_sleep":
+                m_prompt = (
+                    f"Cute 3D bedtime storybook animation: {sc.visual_en[:180]}. "
+                    "Very gentle slow breathing, soft twinkling stars, peaceful calm water and warm lantern glow, no text"
+                )
+            elif fmt_norm == "quiz_mystery":
+                m_prompt = (
+                    f"Cute 3D Pixar-style animated scene: {sc.visual_en[:180]}. "
+                    "Expressive curious animal gestures, blinking eyes, bright joyful motion, no text"
+                )
+            else:
+                m_prompt = (
+                    f"Cute 3D Pixar-style animated scene: {sc.visual_en[:180]}. "
+                    "Expressive blinking eyes, soft ear wiggle, happy gestures, smooth child-friendly 3D animation, no text"
+                )
+            vid_clip = None
+            if allow_paid_video_api and ALLOW_PAID_VIDEO_API and eff_gemini_key:
+                clip_dur = max(4, min(10, int(math.ceil(sc_dur))))
+                vid_clip = animate_image_gemini_omni(
+                    image_path=img_p,
+                    motion_prompt=m_prompt,
+                    duration_seconds=clip_dur,
+                    api_key=eff_gemini_key,
+                )
+            elif not quota_exhausted:
+                vid_clip, quota_hit = animate_image_hf_i2v(
+                    image_path=img_p,
+                    prompt_hint=m_prompt,
+                )
+                if quota_hit:
+                    quota_exhausted = True
+            scene_videos.append(vid_clip)
 
     ok = render_story_video_ffmpeg(
         scene_images=scene_images,
@@ -495,14 +636,20 @@ def build_story_video(
         hud_footer=hud_footer,
         bg_music=bg_music,
         particles_overlay=particles,
+        theme=audio_theme,
+        scene_videos=scene_videos or None,
     )
     if not ok:
         raise RuntimeError("Falha ao renderizar vídeo final da história.")
 
+    if is_kids:
+        tags_line = "#bichinhosdaarca #historiabiblicainfantil #desenhocristao #bibliaforkids #ebd"
+    else:
+        tags_line = "#historiabiblica #evangelho #fe #biblia #desenhobiblico"
     raw_caption = (
         f"{script.title} ({script.reference})\n\n"
         f"{script.disclosure_label}.\n"
-        "#historiabiblica #evangelho #fe #biblia #desenhobiblico"
+        f"{tags_line}"
     )
     caption = append_ai_disclosure(raw_caption, enabled=True)
 
