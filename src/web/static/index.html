@@ -612,7 +612,7 @@
           <header class="view-header">
             <div>
               <h1>Estúdio Musical Infantil (Bichinhos da Arca)</h1>
-              <p class="view-sub">Crie clipes musicais 3D a partir de uma <strong>Ideia</strong>, <strong>Passagem Bíblica</strong> ou <strong>Música Pronta</strong>, com trava de custo e exportação Dual-Format (16:9 TV + 9:16 Celular).</p>
+              <p class="subtitle">Crie clipes musicais 3D a partir de uma <strong>Ideia</strong>, <strong>Passagem Bíblica</strong> ou <strong>Música Pronta</strong>, com trava de custo e exportação Dual-Format (16:9 TV + 9:16 Celular).</p>
             </div>
             <button class="btn btn-secondary" id="btn-kids-refresh">
               <i data-lucide="refresh-cw"></i>
@@ -628,33 +628,33 @@
               </div>
             </div>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-top: 12px;">
-              <div>
-                <label class="field-label">Base de Entrada</label>
-                <select id="kids-input-mode" class="input">
+              <div class="field">
+                <label for="kids-input-mode">Base de Entrada</label>
+                <select id="kids-input-mode" class="input-control">
                   <option value="idea">Ideia Livre</option>
                   <option value="passage">Passagem Bíblica</option>
                   <option value="music">Música Pronta (MP3/WAV)</option>
                 </select>
               </div>
-              <div>
-                <label class="field-label">Preset Híbrido</label>
-                <select id="kids-preset" class="input">
+              <div class="field">
+                <label for="kids-preset">Preset Híbrido</label>
+                <select id="kids-preset" class="input-control">
                   <option value="hybrid_standard">Híbrido Padrão (Gemini Img + Lyria 3 + Wan 2.2)</option>
                   <option value="hybrid_eco">Híbrido Econômico (FLUX Grátis + Lyria 3 + Wan 2.2)</option>
                   <option value="free_upload">100% Grátis (Upload MP3 + FLUX + Wan 2.2)</option>
                 </select>
               </div>
-              <div>
-                <label class="field-label">Formato de Saída</label>
-                <select id="kids-aspect" class="input">
+              <div class="field">
+                <label for="kids-aspect">Formato de Saída</label>
+                <select id="kids-aspect" class="input-control">
                   <option value="both">Dual-Format (16:9 TV + 9:16 Celular + Short)</option>
                   <option value="16:9">16:9 Horizontal (YouTube TV)</option>
                   <option value="9:16">9:16 Vertical (Shorts / Reels)</option>
                 </select>
               </div>
-              <div>
-                <label class="field-label">Duração Alvo</label>
-                <select id="kids-duration" class="input">
+              <div class="field">
+                <label for="kids-duration">Duração Alvo</label>
+                <select id="kids-duration" class="input-control">
                   <option value="30">30s (Curto / Short — Lyria Clip $0.04)</option>
                   <option value="60">60s (Médio — 8 cenas)</option>
                   <option value="95">95s (Completo ~1m35s — Lyria Full $0.08)</option>
@@ -663,31 +663,31 @@
               </div>
             </div>
 
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px;">
-              <div>
-                <label class="field-label">Ideia ou Tema</label>
-                <input type="text" id="kids-input-text" class="input" placeholder="Ex: A ovelhinha Pipoca aprende a dividir os brinquedos" />
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 14px;">
+              <div class="field">
+                <label for="kids-input-text">Ideia ou Tema</label>
+                <input type="text" id="kids-input-text" class="input-control" placeholder="Ex: A ovelhinha Pipoca aprende a dividir os brinquedos" />
               </div>
-              <div>
-                <label class="field-label">Referência Bíblica (opcional)</label>
-                <input type="text" id="kids-input-ref" class="input" placeholder="Ex: Lc 15,1-7 ou Dn 6,16-23" />
-              </div>
-            </div>
-
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px;">
-              <div>
-                <label class="field-label">Personagens (ovelhinha, leaozinho, pombinha, jumentinho, peixinho)</label>
-                <input type="text" id="kids-characters" class="input" value="ovelhinha" />
-              </div>
-              <div id="kids-audio-upload-wrap">
-                <label class="field-label">Arquivo de Áudio (para modo Música Pronta)</label>
-                <input type="file" id="kids-audio-file" class="input" accept=".mp3,.wav,.m4a" />
+              <div class="field">
+                <label for="kids-input-ref">Referência Bíblica (opcional)</label>
+                <input type="text" id="kids-input-ref" class="input-control" placeholder="Ex: Lc 15,1-7 ou Dn 6,16-23" />
               </div>
             </div>
 
-            <div style="margin-top: 14px;">
-              <label class="field-label">Letra Personalizada (opcional — se vazio, o roteirista cria)</label>
-              <textarea id="kids-custom-lyrics" class="input" rows="4" placeholder="[Verse]&#10;..."></textarea>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 14px;">
+              <div class="field">
+                <label for="kids-characters">Personagens (ovelhinha, leaozinho, pombinha, jumentinho, peixinho)</label>
+                <input type="text" id="kids-characters" class="input-control" value="ovelhinha" />
+              </div>
+              <div class="field" id="kids-audio-upload-wrap">
+                <label for="kids-audio-file">Arquivo de Áudio (para modo Música Pronta)</label>
+                <input type="file" id="kids-audio-file" class="input-control" accept=".mp3,.wav,.m4a" />
+              </div>
+            </div>
+
+            <div class="field" style="margin-top: 14px;">
+              <label for="kids-custom-lyrics">Letra Personalizada (opcional — se vazio, o roteirista cria)</label>
+              <textarea id="kids-custom-lyrics" class="input-control" rows="4" placeholder="[Verse]&#10;..."></textarea>
             </div>
 
             <div style="margin-top: 14px; display: flex; gap: 12px; align-items: center;">
@@ -707,14 +707,14 @@
               </div>
               <div id="kids-cost-badge" class="badge badge-accent" style="font-size: 14px; padding: 8px 14px;">Custo: $0.00</div>
             </div>
-            <div style="margin-top: 12px;">
-              <label class="field-label">Letra Final (editável antes de cantar/renderizar)</label>
-              <textarea id="kids-review-lyrics" class="input" rows="8"></textarea>
+            <div class="field" style="margin-top: 12px;">
+              <label for="kids-review-lyrics">Letra Final (editável antes de cantar/renderizar)</label>
+              <textarea id="kids-review-lyrics" class="input-control" rows="8"></textarea>
             </div>
             <div style="margin-top: 12px; display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end;">
-              <div>
-                <label class="field-label">Se a cota grátis do Hugging Face ZeroGPU acabar no meio:</label>
-                <select id="kids-quota-policy" class="input">
+              <div class="field">
+                <label for="kids-quota-policy">Se a cota grátis do Hugging Face ZeroGPU acabar no meio:</label>
+                <select id="kids-quota-policy" class="input-control">
                   <option value="pause">Pausar projeto e retomar amanhã (100% desenho animado IA)</option>
                   <option value="ken_burns">Finalizar na hora usando Ken Burns nas cenas restantes</option>
                 </select>
