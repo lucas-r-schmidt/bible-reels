@@ -1858,6 +1858,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btn-kids-refresh")?.addEventListener("click", loadKidsProjects);
 
   document.getElementById("btn-kids-draft")?.addEventListener("click", async () => {
+    const btn = document.getElementById("btn-kids-draft");
     const statusEl = document.getElementById("kids-draft-status");
     const presetVal = document.getElementById("kids-preset")?.value || "hybrid_standard";
     const fileInput = document.getElementById("kids-audio-file");
@@ -1867,41 +1868,65 @@ document.addEventListener("DOMContentLoaded", () => {
       showToast(msg, "error");
       return;
     }
-    let audioB64 = null;
-    let audioFilename = null;
-    if (fileInput?.files?.length) {
-      const f = fileInput.files[0];
-      audioFilename = f.name;
-      audioB64 = await new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.readAsDataURL(f);
-      });
-    }
+
+    if (btn) btn.disabled = true;
     if (statusEl) statusEl.textContent = "Planejando rascunho grátis...";
-    const res = await fetch("/api/kids/draft", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        input_mode: document.getElementById("kids-input-mode")?.value || "idea",
-        preset_id: presetVal,
-        aspect_ratio: document.getElementById("kids-aspect")?.value || "both",
-        duration_target: Number(document.getElementById("kids-duration")?.value || 30),
-        content: document.getElementById("kids-input-text")?.value || "",
-        reference: document.getElementById("kids-input-ref")?.value || "",
-        characters: document.getElementById("kids-characters")?.value || "ovelhinha",
-        custom_lyrics: document.getElementById("kids-custom-lyrics")?.value || "",
-        audio_base64: audioB64,
-        audio_filename: audioFilename,
-      }),
-    });
-    const data = await res.json();
-    if (data.success && data.project) {
-      if (statusEl) statusEl.textContent = "Rascunho criado (custo $0.00)!";
-      showKidsReview(data.project);
-      loadKidsProjects();
-    } else {
-      if (statusEl) statusEl.textContent = data.error || "Erro ao criar rascunho";
+    try {
+      let audioB64 = null;
+      let audioFilename = null;
+      if (fileInput?.files?.length) {
+        const f = fileInput.files[0];
+        if (f.size > 15 * 1024 * 1024) {
+          throw new Error("Arquivo de áudio muito grande (máx. 15 MB).");
+        }
+        audioFilename = f.name;
+        audioB64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error("Falha ao ler arquivo de áudio."));
+          reader.readAsDataURL(f);
+        });
+      }
+
+      const res = await fetch("/api/kids/draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          input_mode: document.getElementById("kids-input-mode")?.value || "idea",
+          preset_id: presetVal,
+          aspect_ratio: document.getElementById("kids-aspect")?.value || "both",
+          duration_target: Number(document.getElementById("kids-duration")?.value || 30),
+          content: document.getElementById("kids-input-text")?.value || "",
+          reference: document.getElementById("kids-input-ref")?.value || "",
+          characters: document.getElementById("kids-characters")?.value || "ovelhinha",
+          custom_lyrics: document.getElementById("kids-custom-lyrics")?.value || "",
+          audio_base64: audioB64,
+          audio_filename: audioFilename,
+        }),
+      });
+      const ctype = (res.headers.get("content-type") || "").toLowerCase();
+      const data = ctype.includes("application/json")
+        ? await res.json()
+        : { success: false, error: `Erro HTTP ${res.status} (${res.statusText || "resposta inválida do servidor"})` };
+
+      if (res.status === 401) {
+        throw new Error("Sessão expirada. Atualize a página e faça login novamente.");
+      }
+      if (res.ok && data.success && data.project) {
+        if (statusEl) statusEl.textContent = "Rascunho criado (custo $0.00)!";
+        showKidsReview(data.project);
+        loadKidsProjects();
+      } else {
+        const errMsg = data.error || `Erro ao criar rascunho (HTTP ${res.status})`;
+        if (statusEl) statusEl.textContent = errMsg;
+        showToast(errMsg, "error");
+      }
+    } catch (err) {
+      const errMsg = err?.message || "Falha de comunicação com o servidor.";
+      if (statusEl) statusEl.textContent = errMsg;
+      showToast(errMsg, "error");
+    } finally {
+      if (btn) btn.disabled = false;
     }
   });
 
