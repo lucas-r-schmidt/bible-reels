@@ -494,7 +494,9 @@ def render_musical_episode(
     # 1. Música (Lyria 3 ou áudio do usuário já salvo)
     if not has_music:
         if preset.music_provider == "user_audio":
-            raise FileNotFoundError("Preset 100% grátis exige --audio-file MP3/WAV.")
+            raise FileNotFoundError(
+                "Preset '100% Grátis (Upload MP3)' exige um arquivo MP3/WAV enviado no campo 'Arquivo de Áudio' (ou troque para Híbrido Padrão/Econômico)."
+            )
         model_id, _ = select_lyria_model(script.duration_target)
         _emit(f"Gerando música cantada via {model_id}...")
         song_mp3, cues = generate_lyria_kids_song(

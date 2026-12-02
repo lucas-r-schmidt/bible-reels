@@ -1177,6 +1177,13 @@ class BibleReelsHandler(SimpleHTTPRequestHandler):
                     audio_path = tmp_dir / fname
                     audio_path.write_bytes(base64.b64decode(audio_b64))
 
+                if preset_id == "free_upload" and not audio_path:
+                    self._send_json({
+                        "success": False,
+                        "error": "No preset '100% Grátis (Upload MP3)', selecione um arquivo MP3/WAV no campo 'Arquivo de Áudio' — ou use 'Híbrido Econômico' / 'Híbrido Padrão' para gerar a música via IA.",
+                    }, status=400)
+                    return
+
                 draft = create_musical_draft(
                     input_mode=input_mode,
                     content=content,

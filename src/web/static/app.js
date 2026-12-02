@@ -1859,7 +1859,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("btn-kids-draft")?.addEventListener("click", async () => {
     const statusEl = document.getElementById("kids-draft-status");
+    const presetVal = document.getElementById("kids-preset")?.value || "hybrid_standard";
     const fileInput = document.getElementById("kids-audio-file");
+    if (presetVal === "free_upload" && !fileInput?.files?.length) {
+      const msg = "Selecione um arquivo MP3/WAV no campo 'Arquivo de Áudio' para usar o preset 100% Grátis (ou escolha Híbrido Padrão/Econômico).";
+      if (statusEl) statusEl.textContent = msg;
+      showToast(msg, "error");
+      return;
+    }
     let audioB64 = null;
     let audioFilename = null;
     if (fileInput?.files?.length) {
@@ -1877,7 +1884,7 @@ document.addEventListener("DOMContentLoaded", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         input_mode: document.getElementById("kids-input-mode")?.value || "idea",
-        preset_id: document.getElementById("kids-preset")?.value || "hybrid_standard",
+        preset_id: presetVal,
         aspect_ratio: document.getElementById("kids-aspect")?.value || "both",
         duration_target: Number(document.getElementById("kids-duration")?.value || 30),
         content: document.getElementById("kids-input-text")?.value || "",
